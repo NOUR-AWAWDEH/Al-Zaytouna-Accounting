@@ -69,6 +69,15 @@ The entire user interface must be in Arabic.
 7. Do not add unrequested features without discussing them first.
 8. Do not use internet access or external services during normal application operation.
 
+### Version Control (Git)
+
+1. The project is a Git repository on branch `main`; commit after every successful build.
+2. `npm run build` runs `scripts/commit-build.mjs` via the `postbuild` hook, which automatically commits the working tree as `build: successful build <timestamp>` when the build succeeds and there are changes. Never bypass or disable this hook.
+3. A failed build must never be committed; fix the build first, then rebuild so the hook captures the fix.
+4. Never commit `node_modules/`, `dist/`, `src-tauri/target/`, sidecar `.exe` binaries, or `.sqlite` database files — they are excluded in `.gitignore`. Keep it updated when new build artifacts appear.
+5. Write clear, meaningful commit messages for manual commits (feature, fix, refactor, docs). Keep commits focused and the history readable.
+6. Always run tests (`npm test`) before committing significant changes; do not commit secrets, temporary files, or backup copies.
+
 ### Accounting & Data Integrity
 
 1. Do not include demo data in the production database.
