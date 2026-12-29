@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "الصلاحيات الأساسية لنافذة نظام الزيتونة المحاسبي",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

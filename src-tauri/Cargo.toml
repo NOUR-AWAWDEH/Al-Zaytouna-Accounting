@@ -1,0 +1,20 @@
+[package]
+name = "al-zaytouna-accounting"
+version = "1.0.0"
+description = "Al-Zaytouna Accounting System - offline Arabic RTL desktop accounting"
+authors = ["Al-Zaytouna Pastries"]
+edition = "2021"
+
+[lib]
+name = "al_zaytouna_accounting_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Native Windows file dialogs for manual backup/restore (no Tauri plugin required).
+rfd = "0.15"

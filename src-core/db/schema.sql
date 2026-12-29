@@ -1,0 +1,261 @@
+-- Al-Zaytouna Accounting System — SQLite Schema
+-- All monetary amounts are stored as integer agorots (1 NIS = 100 agorots).
+-- Dates are ISO 8601 (YYYY-MM-DD). Timestamps are UTC ISO 8601.
+
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS accounts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  name_ar TEXT NOT NULL,
+  name_en TEXT NOT NULL,
+  type TEXT NOT NULL CHECK (type IN ('asset', 'liability', 'equity', 'revenue', 'expense')),
+  parent_code TEXT REFERENCES accounts(code) ON DELETE RESTRICT,
+  is_system INTEGER NOT NULL DEFAULT 0 CHECK (is_system IN (0, 1)),
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS journal_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  entry_date TEXT NOT NULL,
+  reference_type TEXT NOT NULL,
+  reference_id INTEGER NOT NULL,
+  description TEXT NOT NULL,
+  total_debit INTEGER NOT NULL CHECK (total_debit >= 0),
+  total_credit INTEGER NOT NULL CHECK (total_credit >= 0),
+  is_voided INTEGER NOT NULL DEFAULT 0 CHECK (is_voided IN (0, 1)),
+  void_reason TEXT,
+  voided_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  CHECK (total_debit = total_credit)
+);
+
+-- Prevents duplicate journal entries for the same transaction while still
+-- allowing a voided entry to be replaced by a corrected one.
+CREATE UNIQUE INDEX IF NOT EXISTS uq_journal_active_ref
+  ON journal_entries(reference_type, reference_id)
+  WHERE is_voided = 0;
+
+CREATE INDEX IF NOT EXISTS idx_journal_date ON journal_entries(entry_date, is_voided);
+CREATE INDEX IF NOT EXISTS idx_journal_ref ON journal_entries(reference_type, reference_id);
+
+CREATE TABLE IF NOT EXISTS journal_entry_lines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  entry_id INTEGER NOT NULL REFERENCES journal_entries(id) ON DELETE RESTRICT,
+  account_code TEXT NOT NULL REFERENCES accounts(code) ON DELETE RESTRICT,
+  debit INTEGER NOT NULL DEFAULT 0 CHECK (debit >= 0),
+  credit INTEGER NOT NULL DEFAULT 0 CHECK (credit >= 0),
+  memo TEXT NOT NULL DEFAULT '',
+  CHECK ((debit > 0 AND credit = 0) OR (credit > 0 AND debit = 0))
+);
+
+CREATE INDEX IF NOT EXISTS idx_journal_lines_entry ON journal_entry_lines(entry_id);
+CREATE INDEX IF NOT EXISTS idx_journal_lines_account ON journal_entry_lines(account_code);
+
+CREATE TABLE IF NOT EXISTS sales (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  sale_date TEXT NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  payment_method TEXT NOT NULL CHECK (payment_method IN ('cash', 'credit')),
+  notes TEXT NOT NULL DEFAULT '',
+  is_voided INTEGER NOT NULL DEFAULT 0 CHECK (is_voided IN (0, 1)),
+  void_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_sales_date ON sales(sale_date, is_voided);
+
+CREATE TABLE IF NOT EXISTS purchases (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  purchase_date TEXT NOT NULL,
+  supplier TEXT NOT NULL DEFAULT '',
+  payment_method TEXT NOT NULL CHECK (payment_method IN ('cash', 'credit')),
+  total_amount INTEGER NOT NULL CHECK (total_amount > 0),
+  notes TEXT NOT NULL DEFAULT '',
+  is_voided INTEGER NOT NULL DEFAULT 0 CHECK (is_voided IN (0, 1)),
+  void_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_purchases_date ON purchases(purchase_date, is_voided);
+
+CREATE TABLE IF NOT EXISTS purchase_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  purchase_id INTEGER NOT NULL REFERENCES purchases(id) ON DELETE RESTRICT,
+  item_name TEXT NOT NULL,
+  quantity REAL NOT NULL CHECK (quantity > 0),
+  unit_price INTEGER NOT NULL CHECK (unit_price > 0),
+  line_total INTEGER NOT NULL CHECK (line_total > 0)
+);
+CREATE INDEX IF NOT EXISTS idx_purchase_items_purchase ON purchase_items(purchase_id);
+
+CREATE TABLE IF NOT EXISTS inventory_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  quantity REAL NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+  average_cost INTEGER NOT NULL DEFAULT 0 CHECK (average_cost >= 0),
+  total_value INTEGER NOT NULL DEFAULT 0 CHECK (total_value >= 0),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS inventory_movements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  inventory_item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+  purchase_item_id INTEGER REFERENCES purchase_items(id) ON DELETE SET NULL,
+  movement_type TEXT NOT NULL CHECK (movement_type IN ('purchase_in', 'consumption', 'adjustment')),
+  quantity REAL NOT NULL,
+  unit_cost INTEGER NOT NULL CHECK (unit_cost >= 0),
+  total_cost INTEGER NOT NULL CHECK (total_cost >= 0),
+  movement_date TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_inventory_movements_date ON inventory_movements(movement_date);
+
+CREATE TABLE IF NOT EXISTS expenses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  expense_date TEXT NOT NULL,
+  category TEXT NOT NULL CHECK (category IN (
+    'electricity', 'firewood', 'water', 'cleaning', 'maintenance',
+    'transportation', 'marketing', 'rent', 'gas', 'packaging', 'other'
+  )),
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  payment_method TEXT NOT NULL CHECK (payment_method IN ('cash', 'credit')),
+  description TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  is_voided INTEGER NOT NULL DEFAULT 0 CHECK (is_voided IN (0, 1)),
+  void_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date, is_voided);
+
+CREATE TABLE IF NOT EXISTS funding (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  funding_date TEXT NOT NULL,
+  source_name TEXT NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  funding_type TEXT NOT NULL CHECK (funding_type IN (
+    'family_loan', 'family_support', 'owner_capital', 'other_loan', 'other_support'
+  )),
+  repayable INTEGER NOT NULL CHECK (repayable IN (0, 1)),
+  notes TEXT NOT NULL DEFAULT '',
+  is_voided INTEGER NOT NULL DEFAULT 0 CHECK (is_voided IN (0, 1)),
+  void_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_funding_date ON funding(funding_date, is_voided);
+
+CREATE TABLE IF NOT EXISTS withdrawals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  withdrawal_date TEXT NOT NULL,
+  withdrawal_type TEXT NOT NULL CHECK (withdrawal_type IN ('owner_personal', 'family', 'other')),
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  beneficiary TEXT NOT NULL DEFAULT '',
+  recoverable INTEGER NOT NULL DEFAULT 0 CHECK (recoverable IN (0, 1)),
+  settled_amount INTEGER NOT NULL DEFAULT 0 CHECK (settled_amount >= 0),
+  description TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  is_voided INTEGER NOT NULL DEFAULT 0 CHECK (is_voided IN (0, 1)),
+  void_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  CHECK (settled_amount <= amount)
+);
+CREATE INDEX IF NOT EXISTS idx_withdrawals_date ON withdrawals(withdrawal_date, is_voided);
+
+CREATE TABLE IF NOT EXISTS withdrawal_settlements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  withdrawal_id INTEGER NOT NULL REFERENCES withdrawals(id) ON DELETE RESTRICT,
+  settlement_date TEXT NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS liabilities (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  creditor_name TEXT NOT NULL,
+  debt_type TEXT NOT NULL CHECK (debt_type IN (
+    'supplier', 'loan', 'repayable_funding', 'accrued_expense', 'other'
+  )),
+  account_code TEXT NOT NULL REFERENCES accounts(code) ON DELETE RESTRICT,
+  debit_account_code TEXT NOT NULL REFERENCES accounts(code) ON DELETE RESTRICT,
+  original_amount INTEGER NOT NULL CHECK (original_amount > 0),
+  amount_paid INTEGER NOT NULL DEFAULT 0 CHECK (amount_paid >= 0),
+  remaining_balance INTEGER NOT NULL CHECK (remaining_balance >= 0),
+  debt_date TEXT NOT NULL,
+  due_date TEXT,
+  notes TEXT NOT NULL DEFAULT '',
+  source_type TEXT,
+  source_id INTEGER,
+  is_voided INTEGER NOT NULL DEFAULT 0 CHECK (is_voided IN (0, 1)),
+  void_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  CHECK (original_amount = amount_paid + remaining_balance)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_liability_active_source
+  ON liabilities(source_type, source_id)
+  WHERE is_voided = 0 AND source_type IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_liabilities_creditor ON liabilities(creditor_name, is_voided);
+
+CREATE TABLE IF NOT EXISTS liability_payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  liability_id INTEGER NOT NULL REFERENCES liabilities(id) ON DELETE RESTRICT,
+  payment_date TEXT NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount > 0),
+  payment_method TEXT NOT NULL DEFAULT 'cash' CHECK (payment_method IN ('cash', 'bank')),
+  notes TEXT NOT NULL DEFAULT '',
+  is_voided INTEGER NOT NULL DEFAULT 0 CHECK (is_voided IN (0, 1)),
+  void_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_liability_payments_liability ON liability_payments(liability_id, is_voided);
+
+CREATE TABLE IF NOT EXISTS cash_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_date TEXT NOT NULL UNIQUE,
+  opening_balance INTEGER NOT NULL CHECK (opening_balance >= 0),
+  cash_receipts INTEGER NOT NULL CHECK (cash_receipts >= 0),
+  cash_payments INTEGER NOT NULL CHECK (cash_payments >= 0),
+  withdrawals INTEGER NOT NULL CHECK (withdrawals >= 0),
+  expected_closing_balance INTEGER NOT NULL CHECK (expected_closing_balance >= 0),
+  actual_closing_balance INTEGER NOT NULL CHECK (actual_closing_balance >= 0),
+  difference INTEGER NOT NULL,
+  difference_note TEXT NOT NULL DEFAULT '',
+  is_reconciled INTEGER NOT NULL DEFAULT 1 CHECK (is_reconciled IN (0, 1)),
+  closed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TRIGGER IF NOT EXISTS trg_cash_difference_note
+BEFORE INSERT ON cash_sessions
+WHEN NEW.difference != 0 AND length(trim(NEW.difference_note)) = 0
+BEGIN
+  SELECT RAISE(ABORT, 'CASH_DIFFERENCE_NOTE_REQUIRED');
+END;
+
+-- Derived single source of truth for all cash movements, computed from
+-- balanced, non-voided journal lines on account 101 (Cash).
+CREATE VIEW IF NOT EXISTS cash_movements AS
+SELECT
+  je.id AS entry_id,
+  je.entry_date,
+  je.reference_type,
+  je.reference_id,
+  je.description,
+  CASE WHEN jl.debit > 0 THEN 'in' ELSE 'out' END AS direction,
+  CASE WHEN jl.debit > 0 THEN jl.debit ELSE jl.credit END AS amount,
+  jl.memo,
+  je.created_at
+FROM journal_entry_lines jl
+JOIN journal_entries je ON je.id = jl.entry_id
+WHERE je.is_voided = 0 AND jl.account_code = '101';

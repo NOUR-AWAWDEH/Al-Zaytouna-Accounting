@@ -1,0 +1,26 @@
+{
+  "name": "al-zaytouna-accounting",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Al-Zaytouna Accounting System — offline Arabic RTL desktop accounting for Al-Zaytouna Pastries",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "bridge": "node server/dev-bridge.mjs",
+    "test": "node --test tests/*.test.mjs",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.9.0",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.9.0",
+    "@vitejs/plugin-vue": "^6.0.0",
+    "vite": "^7.0.0"
+  }
+}

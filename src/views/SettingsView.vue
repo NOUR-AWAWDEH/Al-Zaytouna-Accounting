@@ -1,0 +1,558 @@
+<script setup>
+import { ref, computed, onMounted } from 'vue';
+import { call, isTauri, pickFilePath } from '../api/bridge.js';
+import { ar } from '../i18n/ar.js';
+import { formatBytes, formatDate, todayIso } from '../utils/format.js';
+import { appState, loadSettings, notifyError, notifyInfo, notifySuccess } from '../stores/app.js';
+import PageHeader from '../components/PageHeader.vue';
+import Modal from '../components/Modal.vue';
+import Icon from '../components/Icon.vue';
+
+const loadingPage = ref(false);
+const savingGeneral = ref(false);
+const checkingHealth = ref(false);
+const backingUp = ref(false);
+const validating = ref(false);
+const restoring = ref(false);
+
+const hasJournalEntries = ref(false);
+const health = ref(null);
+const healthError = ref('');
+
+const form = ref({
+  business_name: '',
+  accounting_start_date: '',
+});
+
+function syncFormFromSettings() {
+  form.value = {
+    business_name: appState.settings.business_name || ar.app.defaultBusinessName,
+    accounting_start_date: appState.settings.accounting_start_date || '2027-01-01',
+  };
+}
+
+const startDateLocked = computed(() => hasJournalEntries.value);
+const generalDirty = computed(() => {
+  const businessChanged = form.value.business_name.trim() !== (appState.settings.business_name || '').trim();
+  const startChanged = !startDateLocked.value && form.value.accounting_start_date !== appState.settings.accounting_start_date;
+  return businessChanged || startChanged;
+});
+
+async function refreshHealthAndLock() {
+  healthError.value = '';
+  const [journalRes, healthRes] = await Promise.allSettled([
+    call('get_journal', {}),
+    call('health'),
+  ]);
+  if (journalRes.status === 'fulfilled') {
+    hasJournalEntries.value = Array.isArray(journalRes.value) && journalRes.value.length > 0;
+  }
+  if (healthRes.status === 'fulfilled') {
+    health.value = healthRes.value;
+  } else {
+    health.value = null;
+    healthError.value = healthRes.reason?.message || ar.messages.unexpectedError;
+  }
+}
+
+async function loadAll() {
+  loadingPage.value = true;
+  try {
+    await loadSettings();
+    syncFormFromSettings();
+    await refreshHealthAndLock();
+  } catch (err) {
+    notifyError(err);
+  } finally {
+    loadingPage.value = false;
+  }
+}
+
+async function checkHealth() {
+  checkingHealth.value = true;
+  try {
+    health.value = await call('health');
+    healthError.value = '';
+  } catch (err) {
+    notifyError(err);
+  } finally {
+    checkingHealth.value = false;
+  }
+}
+
+async function submitGeneral() {
+  const name = form.value.business_name.trim();
+  if (!name) {
+    notifyError(ar.messages.businessNameRequired);
+    return;
+  }
+  const payload = { business_name: name };
+  if (!startDateLocked.value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.value.accounting_start_date)) {
+      notifyError(ar.messages.dateRequired);
+      return;
+    }
+    if (form.value.accounting_start_date !== appState.settings.accounting_start_date) {
+      payload.accounting_start_date = form.value.accounting_start_date;
+    }
+  }
+
+  savingGeneral.value = true;
+  try {
+    await call('update_settings', payload);
+    await loadSettings();
+    syncFormFromSettings();
+    notifySuccess(ar.messages.settingsSaved);
+  } catch (err) {
+    notifyError(err);
+  } finally {
+    savingGeneral.value = false;
+  }
+}
+
+// Manual backup creation
+const backupSavePath = ref('');
+const lastBackup = ref(null);
+const suggestedBackupName = computed(() => `zaytouna-backup-${todayIso()}.sqlite`);
+
+async function browseBackupSave() {
+  const picked = await pickFilePath('save', suggestedBackupName.value);
+  if (picked) {
+    backupSavePath.value = picked;
+    lastBackup.value = null;
+  } else if (!isTauri()) {
+    notifyInfo(ar.messages.pathHintDev);
+  }
+}
+
+async function createBackup() {
+  const destination = backupSavePath.value.trim();
+  if (!destination) {
+    notifyError(ar.messages.backupPathRequired);
+    return;
+  }
+  backingUp.value = true;
+  try {
+    lastBackup.value = await call('create_backup', { destination_path: destination });
+    notifySuccess(ar.messages.backupCreated);
+  } catch (err) {
+    notifyError(err);
+  } finally {
+    backingUp.value = false;
+  }
+}
+
+// Manual restore with mandatory validation before restore
+const restorePath = ref('');
+const validationResult = ref(null);
+const validatedPath = ref('');
+const confirmReplace = ref(false);
+const restoreModalOpen = ref(false);
+
+const isCurrentPathValidated = computed(() => {
+  const current = restorePath.value.trim();
+  return Boolean(
+    current &&
+      validatedPath.value === current &&
+      validationResult.value?.valid === true &&
+      validationResult.value?.integrity_check === 'ok',
+  );
+});
+
+function onRestorePathInput() {
+  // Invalidate prior validation whenever the user edits the file path.
+  if (restorePath.value.trim() !== validatedPath.value) {
+    validationResult.value = null;
+    validatedPath.value = '';
+    confirmReplace.value = false;
+  }
+}
+
+async function browseRestoreFile() {
+  const picked = await pickFilePath('open');
+  if (picked) {
+    restorePath.value = picked;
+    onRestorePathInput();
+  }
+}
+
+async function validateBackup() {
+  const target = restorePath.value.trim();
+  if (!target) {
+    notifyError(ar.messages.backupPathRequired);
+    return;
+  }
+  validating.value = true;
+  validationResult.value = null;
+  validatedPath.value = '';
+  confirmReplace.value = false;
+  try {
+    const result = await call('validate_backup', { backup_path: target });
+    validationResult.value = result;
+    if (result?.valid) {
+      validatedPath.value = target;
+      notifySuccess(ar.messages.backupValidatedOk);
+    } else {
+      notifyError(ar.messages.restoreConfirmWarning);
+    }
+  } catch (err) {
+    notifyError(err);
+  } finally {
+    validating.value = false;
+  }
+}
+
+function openRestoreConfirm() {
+  if (!isCurrentPathValidated.value) {
+    notifyError(ar.messages.backupValidateFirst);
+    return;
+  }
+  if (!confirmReplace.value) return;
+  restoreModalOpen.value = true;
+}
+
+async function executeRestore() {
+  if (!isCurrentPathValidated.value || !confirmReplace.value) return;
+  const target = validatedPath.value;
+  restoring.value = true;
+  try {
+    await call('restore_backup', { backup_path: target });
+    restoreModalOpen.value = false;
+    validationResult.value = null;
+    validatedPath.value = '';
+    confirmReplace.value = false;
+    lastBackup.value = null;
+    await loadSettings();
+    syncFormFromSettings();
+    await refreshHealthAndLock();
+    // Force other modules to remount and read the restored database cleanly.
+    appState.dataVersion += 1;
+    notifySuccess(ar.messages.backupRestored);
+  } catch (err) {
+    notifyError(err);
+  } finally {
+    restoring.value = false;
+  }
+}
+
+onMounted(loadAll);
+</script>
+
+<template>
+  <section class="view-section settings-view">
+    <PageHeader
+      :title="ar.settingsView.title"
+      :subtitle="ar.settingsView.subtitle"
+      icon="settings"
+      :loading="loadingPage"
+      @refresh="loadAll"
+    />
+
+    <div class="settings-two-col">
+      <!-- General settings -->
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">
+            <Icon name="building" :size="20" />
+            <span>{{ ar.settingsView.generalSection }}</span>
+          </h3>
+        </div>
+        <form class="card-body" @submit.prevent="submitGeneral">
+          <div class="form-field">
+            <label for="settings-business-name">{{ ar.fields.businessName }} <span class="req">*</span></label>
+            <input
+              id="settings-business-name"
+              v-model="form.business_name"
+              type="text"
+              maxlength="120"
+              required
+            />
+          </div>
+
+          <div class="form-field">
+            <label for="settings-start-date">
+              {{ ar.fields.accountingStartDate }}
+              <span v-if="startDateLocked" class="badge badge-warning">مقفل</span>
+            </label>
+            <input
+              id="settings-start-date"
+              v-model="form.accounting_start_date"
+              type="date"
+              dir="ltr"
+              class="num"
+              :disabled="startDateLocked"
+              required
+            />
+            <p v-if="startDateLocked" class="form-hint field-help-lock">
+              <Icon name="shield" :size="15" />
+              <span>{{ ar.messages.startDateLocked }}</span>
+            </p>
+            <p v-else class="form-hint">
+              يمكن تعديل تاريخ البداية فقط قبل تسجيل أول قيد مالي. الحالي: {{ formatDate(appState.settings.accounting_start_date) }}
+            </p>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" :disabled="savingGeneral || !generalDirty">
+              <Icon name="check" :size="17" />
+              <span>{{ savingGeneral ? ar.messages.loading : ar.buttons.saveChanges }}</span>
+            </button>
+            <button type="button" class="btn btn-outline" :disabled="savingGeneral" @click="syncFormFromSettings">
+              {{ ar.buttons.reset }}
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <!-- System & currency info -->
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">
+            <Icon name="info" :size="20" />
+            <span>{{ ar.settingsView.systemInfoTitle }}</span>
+          </h3>
+        </div>
+        <div class="card-body">
+          <div class="kv-stack">
+            <div class="kv-row">
+              <span class="kv-label">{{ ar.fields.accountingStartDate }}</span>
+              <strong class="kv-value num" dir="ltr">{{ formatDate(appState.settings.accounting_start_date) }}</strong>
+            </div>
+            <div class="kv-row">
+              <span class="kv-label">اسم النظام</span>
+              <span class="kv-value">{{ appState.settings.software_name || ar.app.name }}</span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-label">العملة الأساسية</span>
+              <span class="kv-value">
+                <span class="num" dir="ltr">{{ appState.settings.currency || 'ILS' }} ({{ ar.app.currencySymbol }})</span>
+                — {{ ar.app.currencyLabel }}
+              </span>
+            </div>
+            <div class="kv-row">
+              <span class="kv-label">الحالة</span>
+              <span class="kv-value"><span class="badge badge-success">{{ ar.app.offlineNote }}</span></span>
+            </div>
+          </div>
+          <ul class="system-notes-list">
+            <li>{{ ar.settingsView.currencyInfo }}</li>
+            <li>{{ ar.settingsView.dbInfo }}</li>
+            <li>{{ ar.settingsView.offlineInfo }}</li>
+            <li>{{ ar.settingsView.uiDirectionInfo }}</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Accounting integrity health -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">
+          <Icon name="shield" :size="20" />
+          <span>{{ ar.settingsView.accountingHealth }}</span>
+        </h3>
+        <button type="button" class="btn btn-sm btn-outline" :disabled="checkingHealth" @click="checkHealth">
+          <Icon name="refresh" :size="15" />
+          <span>{{ ar.buttons.refresh }}</span>
+        </button>
+      </div>
+      <div class="card-body">
+        <div v-if="healthError" class="alert alert-danger" style="margin-bottom: 0">
+          <Icon name="alert" :size="20" />
+          <p>{{ healthError }}</p>
+        </div>
+        <div v-else-if="health?.journal_check" class="journal-health-banner">
+          <div class="alert" :class="health.journal_check.valid ? 'alert-success' : 'alert-danger'" style="margin-bottom: 0; width: 100%">
+            <Icon :name="health.journal_check.valid ? 'check' : 'alert'" :size="22" />
+            <div>
+              <p class="text-strong" style="margin: 0">
+                {{ health.journal_check.valid ? ar.messages.journalBalanced : ar.messages.journalUnbalanced }}
+              </p>
+              <p class="form-hint" style="margin: 4px 0 0">
+                {{ ar.messages.entriesChecked }}: <strong class="num" dir="ltr">{{ health.journal_check.checked }}</strong>
+                <template v-if="health.journal_check.errors?.length">
+                  — {{ health.journal_check.errors.length }} قيد يحتاج إلى مراجعة
+                </template>
+              </p>
+            </div>
+          </div>
+        </div>
+        <div v-else class="loading-panel">
+          <span class="spinner" />
+          <span>{{ ar.messages.loading }}</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Manual backup & restore -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">
+          <Icon name="download" :size="20" />
+          <span>{{ ar.settingsView.backupTitle }}</span>
+        </h3>
+        <span class="badge badge-olive">يدوي فقط</span>
+      </div>
+      <div class="card-body">
+        <div class="alert alert-warning">
+          <Icon name="alert" :size="20" />
+          <p>{{ ar.messages.manualBackupOnly }}</p>
+        </div>
+
+        <div class="settings-two-col backup-panels">
+          <!-- Create backup -->
+          <div class="sub-card">
+            <h4 class="sub-card-title">{{ ar.settingsView.createBackupCard }}</h4>
+            <div class="form-field">
+              <label for="backup-save-path">{{ ar.fields.backupSavePath }} <span class="req">*</span></label>
+              <div class="path-input-row">
+                <input
+                  id="backup-save-path"
+                  v-model="backupSavePath"
+                  type="text"
+                  dir="ltr"
+                  autocomplete="off"
+                  :placeholder="ar.settingsView.pathPlaceholderSave"
+                  @input="lastBackup = null"
+                />
+                <button type="button" class="btn btn-outline" :disabled="backingUp" @click="browseBackupSave">
+                  {{ ar.buttons.browse }}
+                </button>
+              </div>
+              <p class="form-hint">
+                الاسم المقترح: <span class="num" dir="ltr">{{ suggestedBackupName }}</span>
+                — {{ ar.messages.pathHintDev }}
+              </p>
+            </div>
+
+            <div class="form-actions">
+              <button type="button" class="btn btn-primary" :disabled="backingUp" @click="createBackup">
+                <Icon name="download" :size="17" />
+                <span>{{ backingUp ? ar.messages.loading : ar.buttons.createBackup }}</span>
+              </button>
+            </div>
+
+            <div v-if="lastBackup" class="backup-result-box alert alert-success">
+              <Icon name="check" :size="20" />
+              <div style="flex: 1">
+                <p class="text-strong" style="margin-top: 0">{{ ar.messages.backupCreated }}</p>
+                <div class="kv-stack">
+                  <div class="kv-row">
+                    <span class="kv-label">{{ ar.messages.savePath }}</span>
+                    <span class="kv-value num path-value" dir="ltr">{{ lastBackup.path }}</span>
+                  </div>
+                  <div class="kv-row">
+                    <span class="kv-label">{{ ar.messages.fileSize }}</span>
+                    <span class="kv-value">{{ formatBytes(lastBackup.size_bytes) }}</span>
+                  </div>
+                  <div class="kv-row">
+                    <span class="kv-label">{{ ar.messages.integrityLabel }}</span>
+                    <span class="kv-value">
+                      {{ lastBackup.validation?.integrity_check === 'ok' ? ar.messages.integrityOk : '—' }}
+                      — {{ lastBackup.validation?.journal_check?.valid ? ar.messages.journalBalanced : '' }}
+                    </span>
+                  </div>
+                </div>
+                <p class="form-hint" style="margin-bottom: 0">{{ ar.settingsView.backupSizeNote }}</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Validate & restore -->
+          <div class="sub-card">
+            <h4 class="sub-card-title">{{ ar.settingsView.restoreCard }}</h4>
+            <ol class="restore-steps">
+              <li>{{ ar.settingsView.restoreStep1 }}</li>
+              <li>{{ ar.settingsView.restoreStep2 }}</li>
+            </ol>
+
+            <div class="form-field">
+              <label for="restore-file-path">{{ ar.fields.backupFilePath }} <span class="req">*</span></label>
+              <div class="path-input-row">
+                <input
+                  id="restore-file-path"
+                  v-model="restorePath"
+                  type="text"
+                  dir="ltr"
+                  autocomplete="off"
+                  :placeholder="ar.settingsView.pathPlaceholderOpen"
+                  @input="onRestorePathInput"
+                />
+                <button type="button" class="btn btn-outline" :disabled="validating || restoring" @click="browseRestoreFile">
+                  {{ ar.buttons.browse }}
+                </button>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button type="button" class="btn btn-primary-soft" :disabled="validating || restoring" @click="validateBackup">
+                <Icon name="search" :size="17" />
+                <span>{{ validating ? ar.messages.loading : ar.buttons.validateBackup }}</span>
+              </button>
+            </div>
+
+            <div v-if="validationResult && isCurrentPathValidated" class="validation-box alert alert-success">
+              <Icon name="shield" :size="20" />
+              <div style="flex: 1">
+                <p class="text-strong" style="margin-top: 0">{{ ar.messages.backupValidatedOk }}</p>
+                <div class="kv-stack">
+                  <div class="kv-row">
+                    <span class="kv-label">{{ ar.messages.integrityLabel }}</span>
+                    <span class="kv-value">{{ ar.messages.integrityOk }}</span>
+                  </div>
+                  <div class="kv-row">
+                    <span class="kv-label">{{ ar.messages.accountsChecked }}</span>
+                    <span class="kv-value num" dir="ltr">{{ validationResult.accounts_count }}</span>
+                  </div>
+                  <div class="kv-row">
+                    <span class="kv-label">{{ ar.messages.entriesChecked }}</span>
+                    <span class="kv-value num" dir="ltr">{{ validationResult.journal_check?.checked ?? 0 }}</span>
+                  </div>
+                </div>
+
+                <label class="checkbox-field highlight-check restore-confirm-check">
+                  <input v-model="confirmReplace" type="checkbox" />
+                  <span>{{ ar.settingsView.confirmReplaceLabel }}</span>
+                </label>
+
+                <div class="form-actions" style="margin-top: 12px">
+                  <button
+                    type="button"
+                    class="btn btn-danger"
+                    :disabled="!confirmReplace || restoring"
+                    @click="openRestoreConfirm"
+                  >
+                    <Icon name="alert" :size="17" />
+                    <span>{{ ar.buttons.restoreBackup }}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+            <p v-else class="form-hint" style="margin-top: 10px">
+              {{ ar.messages.backupValidateFirst }}
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Restore confirmation modal -->
+    <Modal :open="restoreModalOpen" :title="ar.messages.restoreConfirmTitle" size="sm" :persistent="restoring" @close="restoreModalOpen = false">
+      <div class="alert alert-danger">
+        <Icon name="alert" :size="22" />
+        <p style="margin: 0">{{ ar.messages.restoreConfirmWarning }}</p>
+      </div>
+      <p class="form-hint">الملف الذي سيتم الاستعادة منه:</p>
+      <p class="num path-value restore-target-path" dir="ltr">{{ validatedPath }}</p>
+      <template #footer>
+        <button type="button" class="btn btn-outline" :disabled="restoring" @click="restoreModalOpen = false">
+          {{ ar.buttons.cancel }}
+        </button>
+        <button type="button" class="btn btn-danger" :disabled="restoring" @click="executeRestore">
+          <Icon name="check" :size="17" />
+          <span>{{ restoring ? ar.messages.loading : ar.settingsView.confirmRestoreBtn }}</span>
+        </button>
+      </template>
+    </Modal>
+  </section>
+</template>

@@ -1,0 +1,207 @@
+import { openDatabase, getSetting, setSetting, withTransaction } from './db/connection.js';
+import { getCashBalance, getJournal, getRawBalance, getTrialBalance, verifyAllJournalsBalanced } from './accounting/journal.js';
+import { AppError } from './errors.js';
+import * as sales from './services/sales.js';
+import * as purchases from './services/purchases.js';
+import * as expenses from './services/expenses.js';
+import * as funding from './services/funding.js';
+import * as withdrawals from './services/withdrawals.js';
+import * as liabilities from './services/liabilities.js';
+import * as cash from './services/cash.js';
+import * as reports from './services/reports.js';
+import * as dashboard from './services/dashboard.js';
+import * as settings from './services/settings.js';
+import * as backup from './services/backup.js';
+
+/**
+ * Creates the complete accounting system bound to one local SQLite database.
+ * All financial writes are transactional; all figures come from this database.
+ */
+export function createSystem(dbPath) {
+  let db = openDatabase(dbPath);
+
+  const api = {
+    dbPath,
+    get rawDb() { return db; },
+    close() { db.close(); },
+    reopen() { db = openDatabase(dbPath); return api; },
+    withTransaction: (fn) => withTransaction(db, fn),
+    health: () => ({ ok: true, journal_check: verifyAllJournalsBalanced(db), settings: settings.getSettings(db) }),
+
+    // Dashboard & settings
+    getDashboard: (date) => dashboard.getDashboard(db, date),
+    getSettings: () => settings.getSettings(db),
+    updateSettings: (updates) => settings.updateSettings(db, updates),
+    getAccounts: (asOfDate) => settings.getAccounts(db, asOfDate),
+    getJournal: (filters) => settings.getJournalEntries(db, filters),
+    addSubaccount: (data) => settings.addSubaccount(db, data),
+    getTrialBalance: (asOfDate) => getTrialBalance(db, asOfDate),
+    getCashBalance: (asOfDate) => getCashBalance(db, asOfDate),
+    getRawBalance: (code, asOfDate) => getRawBalance(db, code, asOfDate),
+
+    // Sales
+    listSales: (filters) => sales.listSales(db, filters),
+    createSale: (data) => sales.createSale(db, data),
+    updateSale: (id, data) => sales.updateSale(db, id, data),
+    voidSale: (id, reason) => sales.voidSale(db, id, reason),
+    salesSummary: (filters) => sales.salesSummary(db, filters),
+
+    // Purchases & inventory
+    listPurchases: (filters) => purchases.listPurchases(db, filters),
+    createPurchase: (data) => purchases.createPurchase(db, data),
+    updatePurchase: (id, data) => purchases.updatePurchase(db, id, data),
+    voidPurchase: (id, reason) => purchases.voidPurchase(db, id, reason),
+    listInventory: () => purchases.listInventory(db),
+    purchasesSummary: (filters) => purchases.purchasesSummary(db, filters),
+
+    // Expenses
+    listExpenses: (filters) => expenses.listExpenses(db, filters),
+    createExpense: (data) => expenses.createExpense(db, data),
+    updateExpense: (id, data) => expenses.updateExpense(db, id, data),
+    voidExpense: (id, reason) => expenses.voidExpense(db, id, reason),
+    expensesSummary: (filters) => expenses.expensesSummary(db, filters),
+
+    // Funding
+    listFunding: (filters) => funding.listFunding(db, filters),
+    createFunding: (data) => funding.createFunding(db, data),
+    updateFunding: (id, data) => funding.updateFunding(db, id, data),
+    voidFunding: (id, reason) => funding.voidFunding(db, id, reason),
+    fundingSummary: (filters) => funding.fundingSummary(db, filters),
+
+    // Withdrawals
+    listWithdrawals: (filters) => withdrawals.listWithdrawals(db, filters),
+    createWithdrawal: (data) => withdrawals.createWithdrawal(db, data),
+    updateWithdrawal: (id, data) => withdrawals.updateWithdrawal(db, id, data),
+    voidWithdrawal: (id, reason) => withdrawals.voidWithdrawal(db, id, reason),
+    settleWithdrawal: (id, data) => withdrawals.settleWithdrawal(db, id, data),
+    withdrawalsSummary: (filters) => withdrawals.withdrawalsSummary(db, filters),
+
+    // Liabilities
+    listLiabilities: (filters) => liabilities.listLiabilities(db, filters),
+    createLiability: (data) => liabilities.createLiability(db, data),
+    updateLiability: (id, data) => liabilities.updateLiability(db, id, data),
+    voidLiability: (id, reason) => liabilities.voidLiability(db, id, reason),
+    listLiabilityPayments: (liabilityId, filters) => liabilities.listLiabilityPayments(db, liabilityId, filters),
+    recordLiabilityPayment: (data) => liabilities.recordLiabilityPayment(db, data),
+    voidLiabilityPayment: (id, reason) => liabilities.voidLiabilityPayment(db, id, reason),
+    creditorStatement: (creditor, filters) => liabilities.creditorStatement(db, creditor, filters),
+    liabilitiesSummary: () => liabilities.liabilitiesSummary(db),
+
+    // Cash
+    getCashPreview: (date) => cash.getCashPreview(db, date),
+    closeCashSession: (data) => cash.closeCashSession(db, data),
+    listCashSessions: (filters) => cash.listCashSessions(db, filters),
+    listCashMovements: (filters) => cash.listCashMovements(db, filters),
+    getCashStatus: (date) => cash.getCashStatus(db, date),
+
+    // Reports
+    REPORT_LIST: reports.REPORT_LIST,
+    resolveDateRange: (options) => reports.resolveDateRange(options),
+    getReport: (key, options) => reports.generateReport(db, key, options),
+    getAllReports: (options) => reports.generateAllReports(db, options),
+    getJournalRaw: (filters) => getJournal(db, filters),
+
+    // Backup & restore (manual only)
+    createBackup: (destinationPath) => backup.createBackup(db, destinationPath, dbPath),
+    validateBackup: (backupPath) => backup.validateBackupFile(backupPath),
+    restoreBackup: (backupPath) => {
+      db.close();
+      try {
+        const result = backup.restoreBackupFile(backupPath, dbPath);
+        db = openDatabase(dbPath);
+        return result;
+      } catch (error) {
+        db = openDatabase(dbPath);
+        throw error;
+      }
+    },
+  };
+
+  return api;
+}
+
+const COMMAND_MAP = Object.freeze({
+  health: (sys) => sys.health(),
+  get_dashboard: (sys, p) => sys.getDashboard(p?.date),
+  get_settings: (sys) => sys.getSettings(),
+  update_settings: (sys, p) => sys.updateSettings(p),
+  get_accounts: (sys, p) => sys.getAccounts(p?.asOfDate),
+  get_journal: (sys, p) => sys.getJournal(p),
+  get_trial_balance: (sys, p) => sys.getTrialBalance(p?.asOfDate),
+  get_cash_balance: (sys, p) => sys.getCashBalance(p?.asOfDate),
+  add_subaccount: (sys, p) => sys.addSubaccount(p),
+
+  list_sales: (sys, p) => sys.listSales(p),
+  create_sale: (sys, p) => sys.createSale(p),
+  update_sale: (sys, p) => sys.updateSale(p.id, p),
+  void_sale: (sys, p) => sys.voidSale(p.id, p.reason),
+  sales_summary: (sys, p) => sys.salesSummary(p),
+
+  list_purchases: (sys, p) => sys.listPurchases(p),
+  create_purchase: (sys, p) => sys.createPurchase(p),
+  update_purchase: (sys, p) => sys.updatePurchase(p.id, p),
+  void_purchase: (sys, p) => sys.voidPurchase(p.id, p.reason),
+  list_inventory: (sys) => sys.listInventory(),
+
+  list_expenses: (sys, p) => sys.listExpenses(p),
+  create_expense: (sys, p) => sys.createExpense(p),
+  update_expense: (sys, p) => sys.updateExpense(p.id, p),
+  void_expense: (sys, p) => sys.voidExpense(p.id, p.reason),
+
+  list_funding: (sys, p) => sys.listFunding(p),
+  create_funding: (sys, p) => sys.createFunding(p),
+  update_funding: (sys, p) => sys.updateFunding(p.id, p),
+  void_funding: (sys, p) => sys.voidFunding(p.id, p.reason),
+
+  list_withdrawals: (sys, p) => sys.listWithdrawals(p),
+  create_withdrawal: (sys, p) => sys.createWithdrawal(p),
+  update_withdrawal: (sys, p) => sys.updateWithdrawal(p.id, p),
+  void_withdrawal: (sys, p) => sys.voidWithdrawal(p.id, p.reason),
+  settle_withdrawal: (sys, p) => sys.settleWithdrawal(p.id, p),
+
+  list_liabilities: (sys, p) => sys.listLiabilities(p),
+  create_liability: (sys, p) => sys.createLiability(p),
+  update_liability: (sys, p) => sys.updateLiability(p.id, p),
+  void_liability: (sys, p) => sys.voidLiability(p.id, p.reason),
+  list_liability_payments: (sys, p) => sys.listLiabilityPayments(p?.liability_id, p),
+  record_liability_payment: (sys, p) => sys.recordLiabilityPayment(p),
+  void_liability_payment: (sys, p) => sys.voidLiabilityPayment(p.id, p.reason),
+  creditor_statement: (sys, p) => sys.creditorStatement(p.creditor_name, p),
+
+  get_cash_preview: (sys, p) => sys.getCashPreview(p?.date),
+  close_cash_session: (sys, p) => sys.closeCashSession(p),
+  list_cash_sessions: (sys, p) => sys.listCashSessions(p),
+  list_cash_movements: (sys, p) => sys.listCashMovements(p),
+  get_cash_status: (sys, p) => sys.getCashStatus(p?.date),
+
+  get_report_list: (sys) => sys.REPORT_LIST,
+  get_report: (sys, p) => sys.getReport(p.key, p.options),
+  get_all_reports: (sys, p) => sys.getAllReports(p),
+
+  create_backup: (sys, p) => sys.createBackup(p.destination_path),
+  validate_backup: (sys, p) => sys.validateBackup(p.backup_path),
+  restore_backup: (sys, p) => sys.restoreBackup(p.backup_path),
+});
+
+export function executeCommand(dbPath, command, payload = {}) {
+  const sys = createSystem(dbPath);
+  try {
+    const handler = COMMAND_MAP[command];
+    if (!handler) {
+      throw new AppError('UNKNOWN_COMMAND', `أمر غير معروف: ${command}`);
+    }
+    return { ok: true, data: handler(sys, payload ?? {}) };
+  } catch (error) {
+    return {
+      ok: false,
+      error: {
+        code: error instanceof AppError ? error.code : 'INTERNAL_ERROR',
+        message_ar: error instanceof AppError ? error.messageAr : `خطأ غير متوقع: ${error.message}`,
+      },
+    };
+  } finally {
+    try { sys.close(); } catch { /* ignore */ }
+  }
+}
+
+export { getSetting, setSetting };
