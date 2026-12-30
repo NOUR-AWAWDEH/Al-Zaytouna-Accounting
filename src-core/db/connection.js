@@ -35,6 +35,7 @@ export function openDatabase(dbPath) {
   if (!movementColumns.includes('cogs_entry_id')) {
     db.exec('ALTER TABLE inventory_movements ADD COLUMN cogs_entry_id INTEGER REFERENCES cogs_entries(id) ON DELETE RESTRICT');
   }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_inventory_movements_cogs ON inventory_movements(cogs_entry_id)');
 
   db.exec('BEGIN IMMEDIATE');
   try {

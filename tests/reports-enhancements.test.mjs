@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
 import {
   makeSys, makeTempContext, executeCommand, assertArabic, assertIntegrity, assertSingleJournal, reportToCsv,
 } from './helpers.mjs';
@@ -215,6 +216,38 @@ describe('Deferred report enhancements', () => {
     const voided = executeCommand(dbPath, 'void_cogs_entry', { id: ok.data.id, reason: 'تصحيح' });
     assert.equal(voided.ok, true);
     assert.equal(executeCommand(dbPath, 'list_cogs_entries').data.length, 0);
+    assertIntegrity(sys);
+  });
+
+  it('migrates an existing database whose inventory_movements predates cogs_entry_id', (t) => {
+    const ctx = makeTempContext(t);
+    const dbPath = ctx.path('legacy.sqlite');
+    const legacy = new DatabaseSync(dbPath);
+    legacy.exec(`CREATE TABLE inventory_movements (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      inventory_item_id INTEGER NOT NULL,
+      purchase_item_id INTEGER,
+      movement_type TEXT NOT NULL,
+      quantity REAL NOT NULL,
+      unit_cost INTEGER NOT NULL,
+      total_cost INTEGER NOT NULL,
+      movement_date TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    )`);
+    legacy.close();
+
+    const sys = ctx.open('legacy.sqlite');
+    const cols = sys.rawDb.prepare('PRAGMA table_info(inventory_movements)').all().map((c) => c.name);
+    assert.ok(cols.includes('cogs_entry_id'), 'additive column migration applied');
+    sys.createPurchase({
+      date: '2027-01-03', payment_method: 'cash',
+      items: [{ item_name: 'طحين', quantity: 3, unit_price: 1000 }],
+    });
+    const entry = sys.createCogsEntry({
+      date: '2027-01-04', items: [{ inventory_item_id: sys.listInventory()[0].id, quantity: 1 }],
+    });
+    assert.equal(entry.total_cost, 1000);
+    assert.equal(sys.listInventory()[0].quantity, 2);
     assertIntegrity(sys);
   });
 });
