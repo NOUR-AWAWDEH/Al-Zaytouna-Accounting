@@ -9,8 +9,12 @@ export default defineConfig({
     port: 5173,
     strictPort: false,
     watch: {
-      // Tauri build artifacts are large and can be locked on Windows, which crashes chokidar.
-      ignored: ['**/src-tauri/**'],
+      // Polling avoids Windows EBUSY crashes when an antivirus or another process locks
+      // a watched file (Tauri build artifacts, images, etc.). Node_modules/target/dist
+      // are excluded so polling stays cheap.
+      usePolling: true,
+      interval: 300,
+      ignored: ['**/node_modules/**', '**/src-tauri/**', '**/dist/**', '**/.git/**'],
     },
     proxy: {
       '/api': {
