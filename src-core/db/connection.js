@@ -36,6 +36,7 @@ export function openDatabase(dbPath) {
     db.exec('ALTER TABLE inventory_movements ADD COLUMN cogs_entry_id INTEGER REFERENCES cogs_entries(id) ON DELETE RESTRICT');
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_inventory_movements_cogs ON inventory_movements(cogs_entry_id)');
+  migrateCashSessionsExpectedCheck(db);
 
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -58,6 +59,49 @@ export function openDatabase(dbPath) {
     throw error;
   }
   return db;
+}
+
+/**
+ * Rebuilds cash_sessions without the old `expected_closing_balance >= 0` CHECK,
+ * which wrongly rejected closing an overdrawn day (negative expected balance).
+ * No other table references cash_sessions, so the rebuild is safe.
+ */
+function migrateCashSessionsExpectedCheck(db) {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'cash_sessions'").get();
+  if (!row?.sql || !row.sql.includes('expected_closing_balance INTEGER NOT NULL CHECK (expected_closing_balance >= 0)')) return;
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    db.exec(`CREATE TABLE cash_sessions_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_date TEXT NOT NULL UNIQUE,
+      opening_balance INTEGER NOT NULL CHECK (opening_balance >= 0),
+      cash_receipts INTEGER NOT NULL CHECK (cash_receipts >= 0),
+      cash_payments INTEGER NOT NULL CHECK (cash_payments >= 0),
+      withdrawals INTEGER NOT NULL CHECK (withdrawals >= 0),
+      expected_closing_balance INTEGER NOT NULL,
+      actual_closing_balance INTEGER NOT NULL CHECK (actual_closing_balance >= 0),
+      difference INTEGER NOT NULL,
+      difference_note TEXT NOT NULL DEFAULT '',
+      is_reconciled INTEGER NOT NULL DEFAULT 1 CHECK (is_reconciled IN (0, 1)),
+      closed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    )`);
+    db.exec('INSERT INTO cash_sessions_new SELECT * FROM cash_sessions');
+    db.exec('DROP TABLE cash_sessions');
+    db.exec('ALTER TABLE cash_sessions_new RENAME TO cash_sessions');
+    db.exec(`CREATE TRIGGER IF NOT EXISTS trg_cash_difference_note
+      BEFORE INSERT ON cash_sessions
+      WHEN NEW.difference != 0 AND length(trim(NEW.difference_note)) = 0
+      BEGIN
+        SELECT RAISE(ABORT, 'CASH_DIFFERENCE_NOTE_REQUIRED');
+      END`);
+    db.exec('COMMIT');
+  } catch (error) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    throw error;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
 }
 
 export function getSetting(db, key, fallback = null) {

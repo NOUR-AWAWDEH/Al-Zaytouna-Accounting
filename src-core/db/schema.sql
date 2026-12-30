@@ -250,7 +250,8 @@ CREATE TABLE IF NOT EXISTS cash_sessions (
   cash_receipts INTEGER NOT NULL CHECK (cash_receipts >= 0),
   cash_payments INTEGER NOT NULL CHECK (cash_payments >= 0),
   withdrawals INTEGER NOT NULL CHECK (withdrawals >= 0),
-  expected_closing_balance INTEGER NOT NULL CHECK (expected_closing_balance >= 0),
+  -- Expected balance may be negative when payments exceed receipts (overdrawn day).
+  expected_closing_balance INTEGER NOT NULL,
   actual_closing_balance INTEGER NOT NULL CHECK (actual_closing_balance >= 0),
   difference INTEGER NOT NULL,
   difference_note TEXT NOT NULL DEFAULT '',
