@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import { call, isTauri, pickFilePath } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
 import { formatBytes, formatDate, todayIso } from '../utils/format.js';
-import { appState, loadSettings, notifyError, notifyInfo, notifySuccess } from '../stores/app.js';
+import { appState, loadSettings, notifyError, notifySuccess } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
 import Modal from '../components/Modal.vue';
 import Icon from '../components/Icon.vue';
@@ -121,7 +121,9 @@ async function browseBackupSave() {
     backupSavePath.value = picked;
     lastBackup.value = null;
   } else if (!isTauri()) {
-    notifyInfo(ar.messages.pathHintDev);
+    // Browser preview cannot open a native dialog; focus the field instead.
+    // Leaving it empty is fine — the backup then saves automatically on drive C.
+    document.getElementById('backup-save-path')?.focus();
   }
 }
 
@@ -177,6 +179,8 @@ async function browseRestoreFile() {
   if (picked) {
     restorePath.value = picked;
     onRestorePathInput();
+  } else if (!isTauri()) {
+    document.getElementById('restore-file-path')?.focus();
   }
 }
 
