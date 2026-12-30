@@ -26,6 +26,7 @@ function isNumericColumn(col) {
 function cellClass(col, value) {
   const classes = [];
   if (isNumericColumn(col)) classes.push('num');
+  if (col.type === 'money') classes.push('money-cell');
   if (col.muted) classes.push('text-muted');
   if (col.negativeRed && Number(value) < 0) classes.push('text-danger');
   if (col.strong) classes.push('text-strong');

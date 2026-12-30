@@ -3,7 +3,13 @@ import { ref, computed, onMounted, watch } from 'vue';
 import { call } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
 import { downloadCsv, formatDate, formatMoney, formatNumber, resolvePresetRange, todayIso } from '../utils/format.js';
-import { buildReportCsv, formatReportCell, isReportLtrColumn, reportScalarTotals } from '../utils/reportUtils.js';
+import {
+  buildReportCsv,
+  formatReportCell,
+  isReportLtrColumn,
+  isReportMoneyColumn,
+  reportScalarTotals,
+} from '../utils/reportUtils.js';
 import { printReportOnly } from '../utils/print.js';
 import { appState, businessName, notifyError, notifySuccess } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
@@ -82,6 +88,7 @@ const tableColumns = computed(() => {
       key: col.key,
       label: col.label,
       numeric: ltr,
+      type: isReportMoneyColumn(col.key) ? 'money' : undefined,
       align: ltr ? 'left' : 'right',
       minWidth: ['description', 'notes', 'party'].includes(col.key) ? '160px' : undefined,
       format: (value) => formatReportCell(report.value.key, col.key, value),
