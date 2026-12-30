@@ -234,7 +234,7 @@ fn find_core_cli() -> Result<PathBuf, String> {
 
     for candidate in &candidates {
         if candidate.is_file() {
-            return Ok(candidate);
+            return Ok(candidate.to_path_buf());
         }
     }
 
