@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, copyFileSync, statSync, unlinkSync } from 'node:
 import { dirname, resolve } from 'node:path';
 import { AppError, errors } from '../errors.js';
 import { verifyAllJournalsBalanced } from '../accounting/journal.js';
+import { defaultDbPath } from '../db/paths.js';
 
 /**
  * Sanitizes a hand-typed Windows path: strips surrounding quotes (Explorer
@@ -26,11 +27,16 @@ function mkdirForFile(filePath) {
   }
 }
 
-/** Default backup location when the user leaves the destination empty (browser/dev mode has no file dialog). */
+/**
+ * Default backup location when the user leaves the destination empty
+ * (browser/dev mode has no file dialog): always the standard backups folder
+ * next to the default database under %LOCALAPPDATA% (usually on drive C),
+ * even when the live database file itself is stored elsewhere.
+ */
 export function defaultBackupPath(currentDbPath = null) {
-  const baseDir = currentDbPath && currentDbPath !== ':memory:'
-    ? dirname(resolve(currentDbPath))
-    : process.cwd();
+  const baseDir = currentDbPath === ':memory:'
+    ? process.cwd()
+    : dirname(defaultDbPath());
   const now = new Date().toISOString();
   const stamp = `${now.slice(0, 10)}-${now.slice(11, 19).replace(/:/g, '')}`;
   let dest = resolve(baseDir, 'backups', `zaytouna-backup-${stamp}.sqlite`);
