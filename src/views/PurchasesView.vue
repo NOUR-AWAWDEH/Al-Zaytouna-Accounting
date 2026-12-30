@@ -2,7 +2,14 @@
 import { ref, computed, onMounted } from 'vue';
 import { call } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
-import { agorotsToNisInput, ensureDateInRange, formatMoney, normalizeNumericString, resolvePresetRange } from '../utils/format.js';
+import {
+  agorotsToNisInput,
+  ensureDateInRange,
+  formatMoney,
+  normalizeNumericString,
+  resolvePresetRange,
+  sanitizeDecimalInput,
+} from '../utils/format.js';
 import { defaultEntryDate, isDateValidForEntry, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
 import { groupPurchasesByItem, groupPurchasesBySupplier, sumBy } from '../utils/aggregate.js';
 import PageHeader from '../components/PageHeader.vue';
@@ -45,6 +52,25 @@ function emptyForm() {
 
 const range = ref({ preset: 'month', ...resolvePresetRange('month') });
 const supplierFilter = ref('');
+
+// Quantities allow up to 3 decimals and reject non-numeric characters while typing.
+function cleanQuantity(value, trimTrailingSeparator = false) {
+  let cleaned = sanitizeDecimalInput(value, { maxDecimals: 3 });
+  if (trimTrailingSeparator && cleaned.endsWith('.')) cleaned = cleaned.slice(0, -1);
+  return cleaned;
+}
+
+function onQuantityInput(target, event) {
+  const cleaned = cleanQuantity(event.target.value);
+  if (event.target.value !== cleaned) event.target.value = cleaned;
+  target.quantity = cleaned;
+}
+
+function onQuantityBlur(target, event) {
+  const cleaned = cleanQuantity(event.target.value, true);
+  if (event.target.value !== cleaned) event.target.value = cleaned;
+  target.quantity = cleaned;
+}
 
 function emptyCogsLine() {
   return { inventory_item_id: '', quantity: '1' };
@@ -416,12 +442,14 @@ onMounted(refreshAll);
                   </td>
                   <td>
                     <input
-                      v-model="item.quantity"
+                      :value="item.quantity"
                       type="text"
                       inputmode="decimal"
                       class="num"
                       dir="ltr"
                       placeholder="1"
+                      @input="onQuantityInput(item, $event)"
+                      @blur="onQuantityBlur(item, $event)"
                     />
                   </td>
                   <td>
@@ -638,7 +666,16 @@ onMounted(refreshAll);
                         {{ inventory.find((i) => Number(i.id) === Number(line.inventory_item_id))?.quantity ?? '—' }}
                       </td>
                       <td>
-                        <input v-model="line.quantity" type="text" inputmode="decimal" class="num" dir="ltr" placeholder="1" />
+                        <input
+                          :value="line.quantity"
+                          type="text"
+                          inputmode="decimal"
+                          class="num"
+                          dir="ltr"
+                          placeholder="1"
+                          @input="onQuantityInput(line, $event)"
+                          @blur="onQuantityBlur(line, $event)"
+                        />
                       </td>
                       <td class="num" dir="ltr">
                         {{ formatMoney(inventory.find((i) => Number(i.id) === Number(line.inventory_item_id))?.average_cost ?? 0) }}

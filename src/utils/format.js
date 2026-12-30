@@ -66,18 +66,64 @@ export function formatNumber(value, maxDigits = 2) {
   return getNumberFormatter(maxDigits).format(num);
 }
 
+const EASTERN_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+
+function toAsciiDigits(input) {
+  return String(input ?? '')
+    .replace(/[٠-٩]/g, (ch) => String(EASTERN_DIGITS.indexOf(ch)))
+    .replace(/[۰-۹]/g, (ch) => String(PERSIAN_DIGITS.indexOf(ch)));
+}
+
 /** Normalizes Arabic-Indic digits and decimal separators to ASCII for parsing. */
 export function normalizeNumericString(input) {
-  const eastern = '٠١٢٣٤٥٦٧٨٩';
-  const persian = '۰۱۲۳۴۵۶۷۸۹';
-  return String(input ?? '')
-    .replace(/[٠-٩]/g, (ch) => String(eastern.indexOf(ch)))
-    .replace(/[۰-۹]/g, (ch) => String(persian.indexOf(ch)))
+  return toAsciiDigits(input)
     .replace(/٫/g, '.')
     .replace(/,/g, '.')
     .replace(/₪/g, '')
     .replace(/\s+/g, '')
     .trim();
+}
+
+/**
+ * Keeps only digits and at most one decimal separator while typing or pasting.
+ * Arabic-Indic/Persian digits and Arabic decimal separators are converted to
+ * ASCII. `maxDecimals` truncates extra fractional digits (null = unlimited).
+ */
+export function sanitizeDecimalInput(input, { maxDecimals = null } = {}) {
+  let normalized = toAsciiDigits(input)
+    .replace(/٫/g, '.')
+    .replace(/\s+/g, '')
+    .replace(/[^\d.,]/g, '');
+
+  // Decide what commas mean before stripping separators:
+  // - with a dot present, commas are thousands separators ("1,234.5")
+  // - repeated commas are thousands separators ("1,234,567")
+  // - a grouped value with no decimal room (e.g. money max 1 decimal) is thousands
+  // - otherwise a single comma is accepted as a decimal separator ("12,5")
+  if (normalized.includes(',') && normalized.includes('.')) {
+    normalized = normalized.replace(/,/g, '');
+  } else if (normalized.includes(',')) {
+    const grouped = /^\d{1,3}(,\d{3})+$/.test(normalized);
+    const hasRoomFor3Decimals = maxDecimals === null || maxDecimals >= 3;
+    const isThousands = grouped && !hasRoomFor3Decimals;
+    normalized = isThousands || normalized.includes(',', normalized.indexOf(',') + 1)
+      ? normalized.replace(/,/g, '')
+      : normalized.replace(/,/g, '.');
+  }
+  normalized = normalized.replace(/[^\d.]/g, '');
+  if (!normalized) return '';
+
+  const firstDot = normalized.indexOf('.');
+  if (firstDot === -1) return normalized;
+
+  const intPart = normalized.slice(0, firstDot).replace(/\./g, '');
+  let fracPart = normalized.slice(firstDot + 1).replace(/\./g, '');
+  if (maxDecimals !== null) {
+    fracPart = fracPart.slice(0, Math.max(0, maxDecimals));
+  }
+  if (maxDecimals === 0) return intPart;
+  return `${intPart || '0'}.${fracPart}`;
 }
 
 /** Converts a NIS input value (string or number) into integer agorots; NaN when invalid. */

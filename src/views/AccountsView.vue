@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { call } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
-import { formatMoney, resolvePresetRange } from '../utils/format.js';
+import { formatMoney, resolvePresetRange, sanitizeDecimalInput } from '../utils/format.js';
 import { notifyError, notifySuccess, startDate } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
 import DataTable from '../components/DataTable.vue';
@@ -38,6 +38,12 @@ const journalAccountFilter = ref('');
 const showVoidedEntries = ref(true);
 
 const subForm = ref({ code: '', name_ar: '', parent_code: '' });
+
+function onAccountCodeInput(event) {
+  const cleaned = sanitizeDecimalInput(event.target.value, { maxDecimals: 0 }).slice(0, 6);
+  if (event.target.value !== cleaned) event.target.value = cleaned;
+  subForm.value.code = cleaned;
+}
 
 const parentAccountOptions = computed(() => {
   const sorted = accounts.value
@@ -474,7 +480,7 @@ onMounted(() => {
                 <label for="sub-code">{{ ar.fields.accountCode }} <span class="req">*</span></label>
                 <input
                   id="sub-code"
-                  v-model="subForm.code"
+                  :value="subForm.code"
                   type="text"
                   inputmode="numeric"
                   class="num"
@@ -482,6 +488,7 @@ onMounted(() => {
                   maxlength="6"
                   placeholder="مثال: 107"
                   required
+                  @input="onAccountCodeInput"
                 />
                 <small class="field-help">{{ ar.accountsView.subCodeHint }}</small>
               </div>

@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue';
-import { normalizeNumericString } from '../utils/format.js';
+import { sanitizeDecimalInput } from '../utils/format.js';
 import { ar } from '../i18n/ar.js';
 
 const props = defineProps({
@@ -11,15 +11,27 @@ const props = defineProps({
   id: { type: String, default: '' },
 });
 
+const innerValue = computed(() => props.modelValue ?? '');
+
 const emit = defineEmits(['update:modelValue', 'blur']);
 
-const innerValue = computed({
-  get: () => props.modelValue ?? '',
-  set: (val) => emit('update:modelValue', val),
-});
+const MAX_DECIMALS = 1;
+
+function cleanMoney(value, trimTrailingSeparator = false) {
+  let cleaned = sanitizeDecimalInput(value, { maxDecimals: MAX_DECIMALS });
+  if (trimTrailingSeparator && cleaned.endsWith('.')) cleaned = cleaned.slice(0, -1);
+  return cleaned;
+}
+
+function onInput(event) {
+  const cleaned = cleanMoney(event.target.value);
+  if (event.target.value !== cleaned) event.target.value = cleaned;
+  emit('update:modelValue', cleaned);
+}
 
 function onBlur(event) {
-  const cleaned = normalizeNumericString(event.target.value);
+  const cleaned = cleanMoney(event.target.value, true);
+  if (event.target.value !== cleaned) event.target.value = cleaned;
   if (cleaned !== String(props.modelValue ?? '')) {
     emit('update:modelValue', cleaned);
   }
@@ -31,7 +43,7 @@ function onBlur(event) {
   <div class="money-input-wrap">
     <input
       :id="id"
-      v-model="innerValue"
+      :value="innerValue"
       type="text"
       inputmode="decimal"
       class="money-input num"
@@ -40,6 +52,7 @@ function onBlur(event) {
       :disabled="disabled"
       :required="required"
       autocomplete="off"
+      @input="onInput"
       @blur="onBlur"
     />
     <span class="currency-suffix" aria-hidden="true">{{ ar.app.currencySymbol }}</span>
