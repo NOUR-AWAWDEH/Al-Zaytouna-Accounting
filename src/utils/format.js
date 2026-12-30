@@ -48,7 +48,8 @@ export function formatMoney(agorots) {
   if (agorots === null || agorots === undefined || agorots === '') return '—';
   const num = Number(agorots);
   if (!Number.isFinite(num)) return '—';
-  return moneyFormatter.format(num / 100);
+  // Strip Intl bidi control marks so copied/printed amounts stay clean text.
+  return moneyFormatter.format(num / 100).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
 }
 
 export function formatNumber(value, maxDigits = 2) {

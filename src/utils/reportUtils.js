@@ -61,7 +61,7 @@ export function reportScalarTotals(report) {
         : key === 'count'
           ? formatNumber(value, 0)
           : formatMoney(value);
-      return { key, label, text, isFlag };
+      return { key, label, text, isFlag, value };
     });
 }
 

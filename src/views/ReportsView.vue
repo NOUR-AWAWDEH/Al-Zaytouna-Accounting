@@ -103,6 +103,21 @@ const matchingTotals = computed(() => {
 
 const scalarTotals = computed(() => reportScalarTotals(report.value));
 
+const TOTAL_TONES = {
+  revenue: 'tone-positive',
+  gross_profit: 'tone-positive',
+  cogs: 'tone-warning',
+  expenses: 'tone-warning',
+  net: 'tone-accent',
+  net_income: 'tone-accent',
+};
+
+function totalTone(item) {
+  if (item.isFlag) return 'tone-flag';
+  if ((item.key === 'net' || item.key === 'net_income') && Number(item.value) < 0) return 'tone-negative';
+  return TOTAL_TONES[item.key] || 'tone-default';
+}
+
 const purchasedDuringPeriod = computed(() => {
   const list = report.value?.totals?.purchased_during_period;
   return Array.isArray(list) ? list : [];
@@ -280,15 +295,20 @@ onMounted(async () => {
         <p>{{ report.notes_ar }}</p>
       </div>
 
-      <div v-if="scalarTotals.length" class="report-totals-strip">
-        <div v-for="item in scalarTotals" :key="item.key" class="report-total-item" :class="{ 'is-flag': item.isFlag }">
+      <div v-if="scalarTotals.length" class="report-totals-grid">
+        <div
+          v-for="item in scalarTotals"
+          :key="item.key"
+          class="report-total-tile"
+          :class="[totalTone(item), { 'is-flag': item.isFlag }]"
+        >
           <span class="report-total-label">{{ item.label }}</span>
           <span
             v-if="item.isFlag"
             class="badge"
             :class="item.key === 'equation_balanced' && report.totals.equation_balanced ? 'badge-success' : 'badge-danger'"
           >{{ item.text }}</span>
-          <strong v-else class="num" dir="ltr">{{ item.text }}</strong>
+          <strong v-else class="report-total-value num" dir="ltr">{{ item.text }}</strong>
         </div>
       </div>
 

@@ -1767,45 +1767,65 @@ input[type="radio"] {
   margin-top: 3px;
 }
 
-.report-totals-strip {
-  display: flex;
-  flex-wrap: wrap;
+.report-totals-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: 12px;
   margin-bottom: 18px;
-  padding: 12px 14px;
-  background: var(--olive-50);
-  border: 1px solid var(--olive-200);
-  border-radius: var(--radius-md);
 }
 
-.report-total-item {
+.report-total-tile {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  min-width: 140px;
-  flex: 1 1 150px;
-  padding-left: 10px;
-  border-left: 1px solid var(--olive-200);
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+  padding: 13px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-right: 4px solid var(--olive-500);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
 }
 
-.report-total-item:last-child {
-  border-left: none;
+.report-total-tile.tone-default { border-right-color: var(--olive-500); }
+.report-total-tile.tone-positive { border-right-color: var(--olive-600); }
+.report-total-tile.tone-warning { border-right-color: #c78f25; }
+.report-total-tile.tone-accent {
+  border-right-color: var(--olive-700);
+  background: linear-gradient(180deg, var(--olive-50) 0%, var(--surface) 85%);
 }
-
-.report-total-item strong {
-  font-size: 1.12rem;
-  color: var(--olive-900);
-  text-align: left;
+.report-total-tile.tone-negative {
+  border-right-color: #bf4639;
+  background: linear-gradient(180deg, var(--danger-bg) 0%, var(--surface) 85%);
 }
-
-.report-total-item.is-flag strong {
-  text-align: right;
-}
+.report-total-tile.tone-flag { border-right-color: #4a87a3; }
 
 .report-total-label {
-  font-size: 0.8rem;
+  font-size: 0.82rem;
+  line-height: 1.35;
   color: var(--text-muted);
   font-weight: 600;
+}
+
+.report-total-value {
+  font-size: 1.32rem;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--olive-900);
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.report-total-tile.tone-negative .report-total-value { color: var(--danger-text); }
+
+.report-total-tile.is-flag {
+  justify-content: space-between;
+  align-items: stretch;
+}
+
+.report-total-tile.is-flag .badge {
+  align-self: flex-start;
 }
 
 .report-sub-table {
@@ -2188,20 +2208,25 @@ input[type="radio"] {
     display: none !important;
   }
 
-  .report-totals-strip {
-    background: #ffffff !important;
-    border: 1px solid #444444 !important;
-    padding: 6px 8px !important;
-    gap: 8px !important;
+  .report-totals-grid {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
     margin-bottom: 10px !important;
-    display: flex !important;
-    flex-wrap: wrap !important;
   }
 
-  .report-total-item {
-    border-left-color: #999999 !important;
-    min-width: 110px !important;
-    flex: 1 1 130px !important;
+  .report-total-tile,
+  .report-total-tile.tone-accent,
+  .report-total-tile.tone-negative,
+  .report-total-tile.tone-positive,
+  .report-total-tile.tone-warning,
+  .report-total-tile.tone-flag {
+    background: #ffffff !important;
+    border: 1px solid #444444 !important;
+    border-right-width: 3px !important;
+    box-shadow: none !important;
+    padding: 6px 9px !important;
+    gap: 4px !important;
   }
 
   .report-total-label {
@@ -2209,7 +2234,8 @@ input[type="radio"] {
     font-size: 8.5pt !important;
   }
 
-  .report-total-item strong {
+  .report-total-value,
+  .report-total-tile.tone-negative .report-total-value {
     color: #000000 !important;
     font-size: 11pt !important;
   }
@@ -2273,8 +2299,7 @@ input[type="radio"] {
   }
 
   tr,
-  .report-totals-strip,
-  .report-total-item,
+  .report-total-tile,
   .stat-card {
     break-inside: avoid !important;
     page-break-inside: avoid !important;
