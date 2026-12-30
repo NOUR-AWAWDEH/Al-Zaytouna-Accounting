@@ -43,13 +43,19 @@ const fullDateFormatter = new Intl.DateTimeFormat(NUMBER_LOCALE, {
   calendar: 'gregory',
 });
 
+// Intl inserts invisible RLM/LRM marks inside Arabic-locale output; those marks
+// scramble dates and amounts when isolated with direction: ltr. Strip them so
+// displayed, copied, and printed text stays clean and predictable.
+function stripBidi(text) {
+  return String(text).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+}
+
 /** Formats integer agorots as Israeli New Shekel (1 NIS = 100 agorots). */
 export function formatMoney(agorots) {
   if (agorots === null || agorots === undefined || agorots === '') return '—';
   const num = Number(agorots);
   if (!Number.isFinite(num)) return '—';
-  // Strip Intl bidi control marks so copied/printed amounts stay clean text.
-  return moneyFormatter.format(num / 100).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '');
+  return stripBidi(moneyFormatter.format(num / 100));
 }
 
 export function formatNumber(value, maxDigits = 2) {
@@ -105,20 +111,20 @@ export function formatDate(iso) {
   if (/^\d{4}-\d{2}$/.test(String(iso))) return formatMonth(iso);
   const parts = parseIsoParts(iso);
   if (!parts) return String(iso);
-  return dateFormatter.format(new Date(parts.y, parts.m - 1, parts.d));
+  return stripBidi(dateFormatter.format(new Date(parts.y, parts.m - 1, parts.d)));
 }
 
 export function formatMonth(ym) {
   if (!ym) return '—';
   const parts = parseIsoParts(`${String(ym).slice(0, 7)}-01`);
   if (!parts) return String(ym);
-  return monthFormatter.format(new Date(parts.y, parts.m - 1, 1));
+  return stripBidi(monthFormatter.format(new Date(parts.y, parts.m - 1, 1)));
 }
 
 export function formatFullDate(iso) {
   const parts = parseIsoParts(iso);
   if (!parts) return '—';
-  return fullDateFormatter.format(new Date(parts.y, parts.m - 1, parts.d));
+  return stripBidi(fullDateFormatter.format(new Date(parts.y, parts.m - 1, parts.d)));
 }
 
 function toLocalIso(date) {

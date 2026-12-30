@@ -1,11 +1,11 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { call } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
 import { downloadCsv, formatDate, formatMoney, formatNumber, resolvePresetRange, todayIso } from '../utils/format.js';
 import { buildReportCsv, formatReportCell, isReportLtrColumn, reportScalarTotals } from '../utils/reportUtils.js';
 import { printReportOnly } from '../utils/print.js';
-import { businessName, notifyError, notifySuccess } from '../stores/app.js';
+import { appState, businessName, notifyError, notifySuccess } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
 import DataTable from '../components/DataTable.vue';
 import DateFilters from '../components/DateFilters.vue';
@@ -52,6 +52,7 @@ const FALLBACK_LIST = [
 const reportList = ref(FALLBACK_LIST);
 const selectedKey = ref('daily_sales');
 const range = ref({ preset: 'month', ...resolvePresetRange('month') });
+const rangeTouched = ref(false);
 const creditors = ref([]);
 const selectedCreditor = ref('');
 
@@ -184,9 +185,21 @@ function onCreditorChange() {
 }
 
 function onRangeChange(next) {
+  rangeTouched.value = true;
   range.value = next;
   loadReport();
 }
+
+// The range is computed before settings finish loading; re-anchor the default
+// month preset once the real accounting start date is known.
+watch(
+  () => appState.settingsLoaded,
+  (loaded) => {
+    if (!loaded || rangeTouched.value || range.value.preset !== 'month') return;
+    range.value = { preset: 'month', ...resolvePresetRange('month') };
+    loadReport();
+  },
+);
 
 function printReport() {
   printReportOnly();
