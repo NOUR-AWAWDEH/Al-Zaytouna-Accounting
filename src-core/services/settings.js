@@ -16,11 +16,14 @@ export function updateSettings(db, updates = {}) {
     for (const [key, value] of Object.entries(updates)) {
       if (!allowed.includes(key)) continue;
       if (key === 'accounting_start_date') {
-        const txCount = db.prepare('SELECT COUNT(*) AS c FROM journal_entries').get().c;
-        if (txCount > 0) {
-          throw new AppError('START_DATE_LOCKED', 'لا يمكن تغيير تاريخ بداية النظام بعد تسجيل عمليات مالية');
-        }
         if (!isIsoCalendarDate(value)) throw errors.invalidDate(value);
+        // The owner may change the start date manually at any time, but it
+        // must never be later than the first recorded entry: entries before
+        // the start date would silently fall outside the accounting period.
+        const earliest = db.prepare('SELECT MIN(entry_date) AS d FROM journal_entries').get().d;
+        if (earliest && value > earliest) {
+          throw new AppError('START_DATE_AFTER_FIRST_ENTRY', 'لا يمكن جعل تاريخ بداية النظام بعد تاريخ أول عملية مسجلة؛ اختر تاريخاً أقدم أو مساوياً لأول عملية');
+        }
         setSetting(db, key, value);
       } else if (key === 'business_name') {
         const name = normalizeText(value);

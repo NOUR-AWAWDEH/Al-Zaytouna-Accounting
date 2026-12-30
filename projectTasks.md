@@ -42,7 +42,7 @@ Primary Currency: Israeli New Shekel (NIS).
 
 Interface Language: Arabic, with full RTL support.
 
-Accounting Start Date: January 1, 2027.
+Accounting Start Date: January 1, 2026 by default; owner-editable manually in Settings (must not be later than the first recorded entry).
 
 Target Environment: Windows Desktop.
 
@@ -513,7 +513,7 @@ Dashboard figures and reports must always be calculated from the same underlying
 
 # 8. Backup and Restore
 
-Backup must be manual only.
+Backup is manual, plus one scheduled daily automatic backup (approved 2026-12-30; see "New Task: Scheduled Daily Automatic Backup" at the end of this document). Cloud backups remain prohibited.
 
 Required features:
 
@@ -522,8 +522,9 @@ Required features:
 - Allow the user to select the backup destination.
 - Restore from an existing backup.
 - Validate database integrity before restoring.
+- Scheduled daily automatic backup at 13:00 to `C:\Backup`, keeping the last 30 days of automatic backups.
 
-Do not implement cloud backups or automatic backups.
+Do not implement cloud backups.
 
 # 9. User Interface and UX
 
@@ -560,11 +561,11 @@ Sidebar navigation:
 
 These are final approved decisions and must be respected:
 
-- Accounting start date: January 1, 2027.
+- Accounting start date: January 1, 2026 by default, manually editable in Settings (not after the first recorded entry).
 - Currency: NIS.
 - Inventory: Purchases-based only.
 - Cash management: Daily balance with reconciliation.
-- Backup: Manual.
+- Backup: Manual + scheduled daily at 13:00 to `C:\Backup`, keep last 30 days; no cloud.
 - Operation: Fully offline.
 - Database: SQLite.
 - Frontend: Vue.js.
@@ -625,7 +626,7 @@ Implement the project in the following phases.
 
 ## Phase 6: Finalization
 
-- Backup and Restore.
+- Backup and Restore (manual + scheduled daily automatic backup).
 - Comprehensive testing.
 - Build a Windows installation package.
 
@@ -692,4 +693,41 @@ These are not part of the current release; discuss and approve before implementi
 1. **COGS-aware Profit & Loss:** Add material consumption/production tracking or a manual COGS entry flow, then include Cost of Goods Sold (501) in `profit_and_loss` and `financial_position` so profit reflects remaining inventory instead of the current limitation note.
 2. **Sales Breakdown Report:** If item/category-level sales data is introduced, add a sales-by-item report with CSV and print support.
 3. **Creditor Statement as a First-Class Report:** Expose the existing `creditor_statement` inside the Reports page with date filters, print, and CSV export.
-4. **Supplier Purchases Summary:** Add an aggregated purchases-by-supplier report alongside the existing `inventory_purchases` breakdown. 
+4. **Supplier Purchases Summary:** Add an aggregated purchases-by-supplier report alongside the existing `inventory_purchases` breakdown.
+
+---
+
+# New Task: Scheduled Daily Automatic Backup (Approved 2026-12-30)
+
+## Goal
+
+Automatically save a consistent copy of the live SQLite database every day at 13:00 (1:00 PM) into `C:\Backup`, in addition to the existing manual backup. This amends the earlier "manual only" decision in Sections 8 and 10. The system must remain fully offline and local: no cloud backups and no network access.
+
+## Approved decisions
+
+- Schedule: daily at 13:00.
+- Destination: `C:\Backup\` (create the folder if it does not exist).
+- Retention: keep the last 30 days of automatic backups; manual backups are never deleted automatically.
+- Trigger: Windows Task Scheduler, plus an in-app catch-up on startup if the scheduled backup was missed.
+
+## Requirements
+
+1. Reuse the existing backup engine — `create_backup` / `createBackup()` (`VACUUM INTO`) in `src-core/services/backup.js`, exposed in `src-core/index.js`. Do not duplicate backup logic in Rust, Vue, or the scheduler script; the scheduled job runs `node src-core/auto-backup.mjs`, which invokes the core `run_scheduled_backup` command built on `createBackup()`.
+2. Automatic backup files use the distinct name pattern `zaytouna-backup-auto-YYYY-MM-DD-HHMMSS.sqlite`, so they can be told apart from manual backups. Never overwrite an existing backup file or the live database file.
+3. Validate every automatic backup after creation with the existing validation (`validate_backup`: `integrity_check` must be `ok`, required tables must exist, and all journal entries must be balanced). Count the backup as successful only if validation passes; on failure, delete the partial file and record an Arabic error/status.
+4. Register a Windows Task Scheduler job that runs the backup daily at 13:00 (when the user is signed in) even if the application is closed. The Settings toggle enables/disables automatic backup by registering/removing this job with fixed arguments (no shell injection). If registration fails, show an Arabic error in Settings; manual backup must keep working.
+5. Catch-up: on application startup, if the scheduled time (13:00) has passed and no valid automatic backup exists for today, create one. The catch-up check must prevent duplicates — repeated launches on the same day create at most one automatic backup for that day's scheduled slot.
+6. Retention pruning: after a successful validated automatic backup, delete only files matching the automatic naming pattern (`zaytouna-backup-auto-*.sqlite`) in `C:\Backup` that are older than 30 days. Never delete manual backups, the live database, or unrelated files.
+7. Settings UI (Arabic, RTL): enable/disable automatic backup, show the folder (`C:\Backup`), the scheduled time (13:00), and the result of the last automatic backup (date/time, file path, success or Arabic error message). Manual Create Backup / Restore behavior is unchanged.
+8. Persist the automatic-backup settings and last status in the SQLite `settings` table (enabled flag, scheduled time, folder, last automatic backup time/path/status). Do not use LocalStorage. Operation remains fully offline.
+9. Failure handling: folder-creation, disk, permission, or database errors must not crash the application or corrupt the live database. Record the Arabic error and surface it the next time Settings is opened (or as an app notification).
+
+## Acceptance tests
+
+- Manually run the scheduled job (test override of the time): a file appears in `C:\Backup` and passes `validate_backup`.
+- Close the application before 13:00 (PC on and signed in): the Task Scheduler job still creates that day's backup.
+- Simulate a missed day (no automatic backup for today, current time past 13:00): opening the app creates exactly one catch-up backup; launching again the same day creates none.
+- Seed an automatic backup older than 30 days next to a manual backup in `C:\Backup`: only the old automatic file is deleted.
+- Validation-failure case: the partial file is not counted as a successful backup and an Arabic status is shown in Settings.
+- Disable automatic backup in Settings: the Task Scheduler job is removed and no new automatic backups are created; manual backup/restore still work.
+- Existing manual backup/restore flows and `npm test` still pass; add automated tests for the automatic filename pattern, the catch-up decision, and retention pruning (keeping that logic in the core layer, independent of the UI). 

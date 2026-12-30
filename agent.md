@@ -16,7 +16,7 @@ Read `projectTasks.md` completely before starting any development and follow all
 - **Ownership:** Sole proprietorship, managed by one person
 - **Primary Currency:** Israeli New Shekel (NIS)
 - **Interface Language:** Arabic, full RTL support
-- **Accounting Start Date:** January 1, 2027
+- **Accounting Start Date:** January 1, 2026 (default; manually editable in Settings, not after the first recorded entry)
 - **Target Environment:** Windows Desktop, standalone application
 - **Operation:** Fully offline — no external server, no cloud services, no internet access during normal operation, no browser required
 - **Data Persistence:** Real local SQLite database on the computer; data must persist after closing or restarting

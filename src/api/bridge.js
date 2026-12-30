@@ -124,6 +124,18 @@ export async function call(command, payload = {}) {
   }
 }
 
+/**
+ * Registers/removes the Windows Task Scheduler daily-backup job in Tauri.
+ * Returns true when the scheduler was updated, false outside the desktop
+ * app (browser preview has no Task Scheduler access; the setting is still
+ * saved in the database and the startup catch-up applies there).
+ */
+export async function setAutoBackupSchedule(enabled) {
+  if (!isTauri()) return false;
+  await tauriInvoke('set_auto_backup_schedule', { enabled: Boolean(enabled) });
+  return true;
+}
+
 /** Opens native save/open file dialog in Tauri; returns selected path or null. */
 export async function pickFilePath(mode = 'open', suggestedName = '') {
   if (!isTauri()) return null;

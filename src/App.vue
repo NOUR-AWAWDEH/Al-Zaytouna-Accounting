@@ -2,7 +2,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ar } from './i18n/ar.js';
 import { formatFullDate, todayIso } from './utils/format.js';
-import { appState, businessName, loadSettings, setActiveModule, syncModuleFromHash } from './stores/app.js';
+import { call } from './api/bridge.js';
+import { appState, businessName, loadSettings, notifyInfo, setActiveModule, syncModuleFromHash } from './stores/app.js';
 import Sidebar from './components/Sidebar.vue';
 import Icon from './components/Icon.vue';
 import Toast from './components/Toast.vue';
@@ -64,9 +65,22 @@ async function retryConnection() {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
   window.addEventListener('hashchange', onHashChange);
-  loadSettings().catch(() => {});
+  try {
+    await loadSettings();
+    // Scheduled daily backup catch-up: creates today's 13:00 backup if it
+    // is due and missing (e.g. the PC was off at 13:00). Failures are
+    // recorded in the database settings and shown in Settings; they must
+    // never block startup.
+    const result = await call('run_scheduled_backup', {});
+    if (result?.created) {
+      notifyInfo(ar.settingsView.autoBackupCreatedMsg);
+      await loadSettings().catch(() => {});
+    }
+  } catch {
+    // The connection-error banner from loadSettings stays visible.
+  }
 });
 
 onBeforeUnmount(() => {

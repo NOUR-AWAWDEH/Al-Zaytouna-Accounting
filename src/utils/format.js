@@ -185,7 +185,7 @@ export function todayIso() {
 
 // Reference date for "today / this month / this year" filters and summary cards.
 // When accounting_start_date is still in the future relative to the device clock
-// (e.g. start 2027-01-01 before 2027 begins), presets anchor to the start date so
+// (e.g. a future start date before it begins), presets anchor to the start date so
 // default-dated entries fall inside the default filter ranges.
 let presetReferenceOverride = null;
 

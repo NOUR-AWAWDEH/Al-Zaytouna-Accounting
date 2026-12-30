@@ -34,7 +34,7 @@ describe('1. Schema, settings & chart of accounts', () => {
     }
 
     const settings = sys.getSettings();
-    assert.equal(settings.accounting_start_date, '2027-01-01');
+    assert.equal(settings.accounting_start_date, '2026-01-01');
     assert.equal(settings.currency, 'ILS');
     assert.equal(settings.language, 'ar');
     assert.equal(String(settings.rtl), '1');
@@ -91,9 +91,9 @@ describe('2 & 3. Journal engine invariants and input validation', () => {
 
   it('rejects dates before accounting start and malformed/impossible dates without partial writes', (t) => {
     const sys = makeSys(t);
-    const badDates = ['2026-12-31', '2026-01-01', '2027-02-30', '2027-13-01', '2027-00-10', '2027-01-00', '2027-1-5', '05/01/2027', '20270105', '', null, 20270105];
+    const badDates = ['2025-12-31', '2025-01-01', '2027-02-30', '2027-13-01', '2027-00-10', '2027-01-00', '2027-1-5', '05/01/2027', '20270105', '', null, 20270105];
     for (const date of badDates) {
-      const expectedCode = date === '2026-12-31' || date === '2026-01-01'
+      const expectedCode = date === '2025-12-31' || date === '2025-01-01'
         ? 'BEFORE_START_DATE' : 'INVALID_DATE';
       throwsCode(() => sys.createSale({ date, amount: 1000, payment_method: 'cash' }), expectedCode);
       throwsCode(() => sys.createPurchase({ date, payment_method: 'cash', items: [{ item_name: 'طحين', quantity: 1, unit_price: 500 }] }), expectedCode);

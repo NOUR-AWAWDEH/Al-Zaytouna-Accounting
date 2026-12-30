@@ -13,6 +13,7 @@ import * as reports from './services/reports.js';
 import * as dashboard from './services/dashboard.js';
 import * as settings from './services/settings.js';
 import * as backup from './services/backup.js';
+import * as autoBackup from './services/auto-backup.js';
 
 /**
  * Creates the complete accounting system bound to one local SQLite database.
@@ -105,8 +106,11 @@ export function createSystem(dbPath) {
     getAllReports: (options) => reports.generateAllReports(db, options),
     getJournalRaw: (filters) => getJournal(db, filters),
 
-    // Backup & restore (manual only)
+    // Backup & restore (manual + scheduled daily automatic backup)
     createBackup: (destinationPath) => backup.createBackup(db, destinationPath, dbPath),
+    runScheduledBackup: (options) => autoBackup.runScheduledBackup(db, dbPath, options),
+    setAutoBackupEnabled: (enabled) => autoBackup.setAutoBackupEnabled(db, Boolean(enabled)),
+    getAutoBackupStatus: () => autoBackup.getAutoBackupSettings(db),
     validateBackup: (backupPath) => backup.validateBackupFile(backupPath),
     restoreBackup: (backupPath) => {
       db.close();
@@ -188,6 +192,9 @@ const COMMAND_MAP = Object.freeze({
   create_backup: (sys, p) => sys.createBackup(p.destination_path),
   validate_backup: (sys, p) => sys.validateBackup(p.backup_path),
   restore_backup: (sys, p) => sys.restoreBackup(p.backup_path),
+  run_scheduled_backup: (sys, p) => sys.runScheduledBackup({ now: p?.now, folder: p?.folder }),
+  set_auto_backup_enabled: (sys, p) => sys.setAutoBackupEnabled(p?.enabled),
+  get_auto_backup_status: (sys) => sys.getAutoBackupStatus(),
 });
 
 export function executeCommand(dbPath, command, payload = {}) {

@@ -1,9 +1,9 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
-import { call, isTauri, pickFilePath } from '../api/bridge.js';
+import { call, isTauri, pickFilePath, setAutoBackupSchedule } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
 import { formatBytes, formatDate, todayIso } from '../utils/format.js';
-import { appState, loadSettings, notifyError, notifySuccess } from '../stores/app.js';
+import { appState, loadSettings, notifyError, notifyInfo, notifySuccess, notifyWarning } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
 import Modal from '../components/Modal.vue';
 import Icon from '../components/Icon.vue';
@@ -27,14 +27,13 @@ const form = ref({
 function syncFormFromSettings() {
   form.value = {
     business_name: appState.settings.business_name || ar.app.defaultBusinessName,
-    accounting_start_date: appState.settings.accounting_start_date || '2027-01-01',
+    accounting_start_date: appState.settings.accounting_start_date || '2026-01-01',
   };
 }
 
-const startDateLocked = computed(() => hasJournalEntries.value);
 const generalDirty = computed(() => {
   const businessChanged = form.value.business_name.trim() !== (appState.settings.business_name || '').trim();
-  const startChanged = !startDateLocked.value && form.value.accounting_start_date !== appState.settings.accounting_start_date;
+  const startChanged = form.value.accounting_start_date !== appState.settings.accounting_start_date;
   return businessChanged || startChanged;
 });
 
@@ -87,14 +86,12 @@ async function submitGeneral() {
     return;
   }
   const payload = { business_name: name };
-  if (!startDateLocked.value) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(form.value.accounting_start_date)) {
-      notifyError(ar.messages.dateRequired);
-      return;
-    }
-    if (form.value.accounting_start_date !== appState.settings.accounting_start_date) {
-      payload.accounting_start_date = form.value.accounting_start_date;
-    }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(form.value.accounting_start_date)) {
+    notifyError(ar.messages.dateRequired);
+    return;
+  }
+  if (form.value.accounting_start_date !== appState.settings.accounting_start_date) {
+    payload.accounting_start_date = form.value.accounting_start_date;
   }
 
   savingGeneral.value = true;
@@ -243,6 +240,57 @@ async function executeRestore() {
   }
 }
 
+// Scheduled daily automatic backup (13:00 to C:\Backup, 30-day retention)
+const autoBackupSaving = ref(false);
+const autoBackupEnabled = computed(() => appState.settings.auto_backup_enabled === '1');
+const autoBackupStatus = computed(() => {
+  const s = appState.settings.last_auto_backup_status;
+  if (s === 'success') return ar.settingsView.autoBackupStatusSuccess;
+  if (s === 'failed') return ar.settingsView.autoBackupStatusFailed;
+  return ar.settingsView.autoBackupStatusNone;
+});
+const autoBackupLastText = computed(() => {
+  const iso = appState.settings.last_auto_backup_at;
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return formatDate(iso);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${formatDate(iso)} ${hh}:${mm}`;
+});
+
+async function toggleAutoBackup(event) {
+  const enabled = event.target.checked;
+  autoBackupSaving.value = true;
+  try {
+    const inDesktopApp = isTauri();
+    // Register/remove the Windows Task Scheduler job first; only persist
+    // the setting when scheduling succeeded (desktop app).
+    if (inDesktopApp) await setAutoBackupSchedule(enabled);
+    await call('set_auto_backup_enabled', { enabled });
+    if (enabled) {
+      // Enabling after 13:00 should not wait until tomorrow: run the same
+      // catch-up check used at startup (creates today's backup if due).
+      const result = await call('run_scheduled_backup', {}).catch(() => null);
+      await loadSettings();
+      if (result?.created) notifyInfo(ar.settingsView.autoBackupCreatedMsg);
+      return;
+    }
+    await loadSettings();
+    if (enabled) {
+      notifySuccess(ar.settingsView.autoBackupEnabledMsg);
+      if (!inDesktopApp) notifyWarning(ar.settingsView.autoBackupBrowserNote);
+    } else {
+      notifySuccess(ar.settingsView.autoBackupDisabledMsg);
+    }
+  } catch (err) {
+    notifyError(err);
+    await loadSettings().catch(() => {});
+  } finally {
+    autoBackupSaving.value = false;
+  }
+}
+
 onMounted(loadAll);
 </script>
 
@@ -280,7 +328,6 @@ onMounted(loadAll);
           <div class="form-field">
             <label for="settings-start-date">
               {{ ar.fields.accountingStartDate }}
-              <span v-if="startDateLocked" class="badge badge-warning">مقفل</span>
             </label>
             <input
               id="settings-start-date"
@@ -288,15 +335,14 @@ onMounted(loadAll);
               type="date"
               dir="ltr"
               class="num"
-              :disabled="startDateLocked"
               required
             />
-            <p v-if="startDateLocked" class="form-hint field-help-lock">
+            <p v-if="hasJournalEntries" class="form-hint field-help-lock">
               <Icon name="shield" :size="15" />
-              <span>{{ ar.messages.startDateLocked }}</span>
+              <span>يمكنك تغيير هذا التاريخ يدوياً في أي وقت، بشرط ألا يكون بعد تاريخ أول عملية مسجلة. الحالي: {{ formatDate(appState.settings.accounting_start_date) }}</span>
             </p>
             <p v-else class="form-hint">
-              يمكن تعديل تاريخ البداية فقط قبل تسجيل أول قيد مالي. الحالي: {{ formatDate(appState.settings.accounting_start_date) }}
+              يمكنك تعديل تاريخ بداية النظام يدوياً قبل تسجيل أول قيد مالي. الحالي: {{ formatDate(appState.settings.accounting_start_date) }}
             </p>
           </div>
 
@@ -399,7 +445,7 @@ onMounted(loadAll);
           <Icon name="download" :size="20" />
           <span>{{ ar.settingsView.backupTitle }}</span>
         </h3>
-        <span class="badge badge-olive">يدوي فقط</span>
+        <span class="badge badge-olive">يدوي + مجدول</span>
       </div>
       <div class="card-body">
         <div class="alert alert-warning">
@@ -540,6 +586,46 @@ onMounted(loadAll);
               {{ ar.messages.backupValidateFirst }}
             </p>
           </div>
+        </div>
+
+        <!-- Scheduled daily automatic backup -->
+        <div class="sub-card auto-backup-card" style="margin-top: 16px">
+          <h4 class="sub-card-title">{{ ar.settingsView.autoBackupCard }}</h4>
+          <label class="checkbox-field highlight-check">
+            <input
+              type="checkbox"
+              :checked="autoBackupEnabled"
+              :disabled="autoBackupSaving"
+              @change="toggleAutoBackup"
+            />
+            <span>{{ ar.settingsView.autoBackupEnable }}</span>
+          </label>
+          <div class="kv-stack" style="margin-top: 12px">
+            <div class="kv-row">
+              <span class="kv-label">{{ ar.settingsView.autoBackupFolder }}</span>
+              <strong class="kv-value num path-value" dir="ltr">{{ appState.settings.auto_backup_folder || 'C:\\Backup' }}</strong>
+            </div>
+            <div class="kv-row">
+              <span class="kv-label">{{ ar.settingsView.autoBackupTime }}</span>
+              <strong class="kv-value num" dir="ltr">{{ appState.settings.auto_backup_time || '13:00' }}</strong>
+            </div>
+            <div class="kv-row">
+              <span class="kv-label">{{ ar.settingsView.autoBackupLast }}</span>
+              <strong class="kv-value">{{ autoBackupLastText }} — {{ autoBackupStatus }}</strong>
+            </div>
+            <div v-if="appState.settings.last_auto_backup_path" class="kv-row">
+              <span class="kv-label">{{ ar.messages.savePath }}</span>
+              <span class="kv-value num path-value" dir="ltr">{{ appState.settings.last_auto_backup_path }}</span>
+            </div>
+          </div>
+          <div
+            v-if="appState.settings.last_auto_backup_status === 'failed' && appState.settings.last_auto_backup_error_ar"
+            class="alert alert-danger"
+            style="margin-top: 12px; margin-bottom: 0"
+          >
+            {{ appState.settings.last_auto_backup_error_ar }}
+          </div>
+          <p class="form-hint" style="margin-top: 10px">{{ ar.settingsView.autoBackupHint }}</p>
         </div>
       </div>
     </div>

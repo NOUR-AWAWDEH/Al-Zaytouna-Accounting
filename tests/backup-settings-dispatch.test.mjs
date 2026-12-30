@@ -139,23 +139,32 @@ describe('13. Settings and account protection', () => {
     assertIntegrity(sys);
   });
 
-  it('accounting_start_date is enforced, changeable before transactions, and locked after them', (t) => {
+  it('accounting_start_date defaults to 2026-01-01, is manually changeable, enforced for new entries, and never after the first entry', (t) => {
     const sys = makeSys(t);
+    assert.equal(sys.getSettings().accounting_start_date, '2026-01-01');
     sys.updateSettings({ accounting_start_date: '2027-02-01' });
     assert.equal(sys.getSettings().accounting_start_date, '2027-02-01');
     throwsCode(() => sys.createSale({ date: '2027-01-31', amount: 1000, payment_method: 'cash' }), 'BEFORE_START_DATE');
     sys.createSale({ date: '2027-02-01', amount: 5000, payment_method: 'cash' });
 
-    throwsCode(() => sys.updateSettings({ accounting_start_date: '2027-03-01' }), 'START_DATE_LOCKED');
-    throwsCode(() => sys.updateSettings({ accounting_start_date: '2027-02-02' }), 'START_DATE_LOCKED');
+    // Manual change after transactions is allowed to an earlier (or equal)
+    // date, but never later than the first recorded entry.
+    throwsCode(() => sys.updateSettings({ accounting_start_date: '2027-03-01' }), 'START_DATE_AFTER_FIRST_ENTRY');
+    throwsCode(() => sys.updateSettings({ accounting_start_date: '2027-02-02' }), 'START_DATE_AFTER_FIRST_ENTRY');
     assert.equal(sys.getSettings().accounting_start_date, '2027-02-01');
+    sys.updateSettings({ accounting_start_date: '2026-01-01' });
+    assert.equal(sys.getSettings().accounting_start_date, '2026-01-01');
+    sys.updateSettings({ accounting_start_date: '2027-02-01' });
+    assert.equal(sys.getSettings().accounting_start_date, '2027-02-01', 'date equal to the first entry is allowed');
 
-    // Voided journal history still locks the start date.
+    // Voided journal history still guards the start date.
     const sys2 = makeSys(t);
     const s = sys2.createSale({ date: '2027-01-05', amount: 2000, payment_method: 'cash' });
     sys2.voidSale(s.id);
-    throwsCode(() => sys2.updateSettings({ accounting_start_date: '2027-01-10' }), 'START_DATE_LOCKED');
-    assert.equal(sys2.getSettings().accounting_start_date, '2027-01-01');
+    throwsCode(() => sys2.updateSettings({ accounting_start_date: '2027-01-10' }), 'START_DATE_AFTER_FIRST_ENTRY');
+    assert.equal(sys2.getSettings().accounting_start_date, '2026-01-01');
+    sys2.updateSettings({ accounting_start_date: '2026-06-01' });
+    assert.equal(sys2.getSettings().accounting_start_date, '2026-06-01', 'earlier manual change allowed even after voided history');
     assertIntegrity(sys);
     assertIntegrity(sys2);
   });
@@ -208,7 +217,7 @@ describe('14. executeCommand dispatcher', () => {
     assert.equal(invalidAmount.error.code, 'INVALID_AMOUNT');
     assertArabic(invalidAmount.error.message_ar);
 
-    const earlyDate = executeCommand(dbPath, 'create_sale', { date: '2026-05-01', amount: 1000 });
+    const earlyDate = executeCommand(dbPath, 'create_sale', { date: '2025-05-01', amount: 1000 });
     assert.equal(earlyDate.ok, false);
     assert.equal(earlyDate.error.code, 'BEFORE_START_DATE');
     assertArabic(earlyDate.error.message_ar);

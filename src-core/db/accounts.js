@@ -117,11 +117,19 @@ export const EXPENSE_CATEGORY_AR = Object.freeze({
 });
 
 export const DEFAULT_SETTINGS = Object.freeze({
-  accounting_start_date: '2027-01-01',
+  accounting_start_date: '2026-01-01',
   currency: 'ILS',
   business_name: 'الزيتونة للمعجنات',
   software_name: 'نظام الزيتونة المحاسبي',
   language: 'ar',
   rtl: '1',
+  auto_backup_enabled: '0',
+  auto_backup_time: '13:00',
+  auto_backup_folder: 'C:\\Backup',
+  auto_backup_retention_days: '30',
+  last_auto_backup_at: '',
+  last_auto_backup_path: '',
+  last_auto_backup_status: '',
+  last_auto_backup_error_ar: '',
   schema_version: '1',
 });

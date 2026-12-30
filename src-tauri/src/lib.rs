@@ -18,6 +18,8 @@ use std::process::{Command, Stdio};
 
 const APP_DATA_FOLDER: &str = "AlZaytouna";
 const DB_FILE: &str = "al-zaytouna.sqlite";
+/// Windows Task Scheduler job name for the daily 13:00 automatic backup.
+const SCHEDULED_TASK_NAME: &str = "AlZaytouna Daily Backup";
 /// Expected filename of the bundled Node sidecar for Windows x64.
 /// Place `node.exe` (Node 26+, which provides built-in `node:sqlite`) here:
 /// `src-tauri/binaries/node-x86_64-pc-windows-msvc.exe`.
@@ -58,6 +60,121 @@ fn pick_open_path() -> Result<Option<String>, String> {
         .add_filter("SQLite", &["sqlite", "db", "bak"])
         .pick_file()
         .map(|path| path.to_string_lossy().into_owned()))
+}
+
+/// Runs a command without flashing a console window (Windows).
+fn hidden_output(mut cmd: Command) -> Result<std::process::Output, IoError> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd.output()
+}
+
+/// Locates `src-core/auto-backup.mjs` next to the accounting core entry point.
+fn find_auto_backup_script() -> Result<PathBuf, String> {
+    let cli = find_core_cli()?;
+    let dir = cli.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    let script = dir.join("auto-backup.mjs");
+    if script.is_file() {
+        Ok(script)
+    } else {
+        Err(format!(
+            "لم يتم العثور على ملف النسخ الاحتياطي المجدول (auto-backup.mjs) بجوار محرك الحسابات: {}",
+            script.display()
+        ))
+    }
+}
+
+/// Scheduled tasks need an absolute node path: the dev fallback `"node"` on
+/// PATH is not reliable inside Task Scheduler, so resolve it with where.exe.
+fn absolute_node_path() -> Result<PathBuf, String> {
+    let node = find_node_runtime()?;
+    if node.is_absolute() {
+        return Ok(node);
+    }
+    let mut where_cmd = Command::new("where.exe");
+    where_cmd.arg("node");
+    let output = hidden_output(where_cmd)
+        .map_err(|e| format!("تعذّر البحث عن مسار Node المطلق: {e}"))?;
+    if output.status.success() {
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        for line in stdout.lines() {
+            let candidate = PathBuf::from(line.trim());
+            if candidate.is_absolute() && candidate.is_file() {
+                return Ok(candidate);
+            }
+        }
+    }
+    Err("لم يتم العثور على مسار مطلق لبرنامج Node لاستخدامه في النسخ الاحتياطي المجدول".to_string())
+}
+
+/// Builds the Task Scheduler action: `"node.exe" "auto-backup.mjs" --db "al-zaytouna.sqlite"`.
+fn scheduled_task_action() -> Result<String, String> {
+    Ok(format!(
+        "\"{}\" \"{}\" --db \"{}\"",
+        absolute_node_path()?.display(),
+        find_auto_backup_script()?.display(),
+        default_db_path()?.display()
+    ))
+}
+
+/// Registers (enabled) or removes (disabled) the daily 13:00 backup job in
+/// the Windows Task Scheduler. Fixed arguments only; no shell is involved.
+#[tauri::command]
+fn set_auto_backup_schedule(enabled: bool) -> Result<bool, String> {
+    if enabled {
+        let action = scheduled_task_action()?;
+        let mut create_cmd = Command::new("schtasks.exe");
+        create_cmd
+            .arg("/create")
+            .arg("/tn")
+            .arg(SCHEDULED_TASK_NAME)
+            .arg("/tr")
+            .arg(&action)
+            .arg("/sc")
+            .arg("DAILY")
+            .arg("/st")
+            .arg("13:00")
+            .arg("/f");
+        let output = hidden_output(create_cmd)
+        .map_err(|e| format!("تعذّر تشغيل أمر جدولة ويندوز: {e}"))?;
+        if !output.status.success() {
+            return Err(format!(
+                "تعذّر إنشاء مهمة النسخ الاحتياطي المجدولة في ويندوز: {} {}",
+                String::from_utf8_lossy(&output.stdout).trim(),
+                String::from_utf8_lossy(&output.stderr).trim()
+            ));
+        }
+    } else {
+        let mut delete_cmd = Command::new("schtasks.exe");
+        delete_cmd
+            .arg("/delete")
+            .arg("/tn")
+            .arg(SCHEDULED_TASK_NAME)
+            .arg("/f");
+        let output = hidden_output(delete_cmd)
+        .map_err(|e| format!("تعذّر تشغيل أمر جدولة ويندوز: {e}"))?;
+        if !output.status.success() {
+            let combined = format!(
+                "{} {}",
+                String::from_utf8_lossy(&output.stdout),
+                String::from_utf8_lossy(&output.stderr)
+            );
+            // An already-absent task is the desired end state when disabling.
+            let already_absent = combined.contains("cannot find")
+                || combined.contains("does not exist")
+                || combined.contains("No such file");
+            if !already_absent {
+                return Err(format!(
+                    "تعذّر حذف مهمة النسخ الاحتياطي المجدولة من ويندوز: {}",
+                    combined.trim()
+                ));
+            }
+        }
+    }
+    Ok(true)
 }
 
 /// Run `node.exe <path-to-cli.mjs>` with one JSON request on stdin and read one
@@ -279,7 +396,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             db_call,
             pick_save_path,
-            pick_open_path
+            pick_open_path,
+            set_auto_backup_schedule
         ])
         .run(tauri::generate_context!())
         .expect("تعذّر تشغيل تطبيق نظام الزيتونة المحاسبي");

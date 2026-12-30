@@ -18,7 +18,7 @@ export const appState = reactive({
   activeModule: moduleFromHash(),
   settings: {
     business_name: ar.app.defaultBusinessName,
-    accounting_start_date: '2027-01-01',
+    accounting_start_date: '2026-01-01',
     currency: 'ILS',
     software_name: ar.app.name,
   },
@@ -32,7 +32,7 @@ export const appState = reactive({
 
 syncPresetAnchor();
 
-export const startDate = computed(() => appState.settings.accounting_start_date || '2027-01-01');
+export const startDate = computed(() => appState.settings.accounting_start_date || '2026-01-01');
 export const businessName = computed(() => appState.settings.business_name || ar.app.defaultBusinessName);
 /** Operating "today" respecting accounting start date (used for labels & daily summary cards). */
 export const effectiveToday = computed(() => defaultEntryDate());
