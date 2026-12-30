@@ -4,11 +4,12 @@ import { ar } from '../i18n/ar.js';
 // instead of Arabic-Indic digits (٠-٩).
 const NUMBER_LOCALE = 'ar-IL-u-nu-latn';
 
+// Prices are whole or half shekels: hide trailing zeros and cap at 1 decimal.
 const moneyFormatter = new Intl.NumberFormat(NUMBER_LOCALE, {
   style: 'currency',
   currency: 'ILS',
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 1,
 });
 
 const numberFormatters = new Map();

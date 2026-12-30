@@ -5,7 +5,7 @@ import { ar } from '../i18n/ar.js';
 
 const props = defineProps({
   modelValue: { type: [String, Number], default: '' },
-  placeholder: { type: String, default: '0.00' },
+  placeholder: { type: String, default: '0' },
   disabled: { type: Boolean, default: false },
   required: { type: Boolean, default: false },
   id: { type: String, default: '' },

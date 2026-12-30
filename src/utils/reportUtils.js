@@ -1,5 +1,6 @@
 import { ar } from '../i18n/ar.js';
 import {
+  agorotsToNisInput,
   formatDate,
   formatMonth,
   formatMoney,
@@ -73,8 +74,8 @@ function csvEscape(value) {
 
 function csvCellValue(reportKey, key, value) {
   if (value === null || value === undefined || value === '') return '';
-  // Money exported as plain decimal NIS so spreadsheet formulas work cleanly.
-  if (MONEY_COLUMNS.has(key)) return (Number(value) / 100).toFixed(2);
+  // Money exported as exact decimal NIS with trailing zeros trimmed (24705, 10.5).
+  if (MONEY_COLUMNS.has(key)) return agorotsToNisInput(value);
   if (key === 'date' && /^\d{4}-\d{2}-\d{2}/.test(String(value))) return String(value).slice(0, 10);
   if (key === 'due_date') return String(value).slice(0, 10);
   return formatReportCell(reportKey, key, value);
