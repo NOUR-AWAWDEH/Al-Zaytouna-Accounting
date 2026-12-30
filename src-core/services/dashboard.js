@@ -72,6 +72,6 @@ export function getDashboard(db, date = new Date().toISOString().slice(0, 10)) {
     total_liabilities: liabilitiesSummary(db).remaining_balance,
     profit_and_loss: profitAndLoss(db, date),
     current_month: currentMonth,
-    profit_accuracy_note_ar: 'الربح المعروض قبل تكلفة البضاعة المباعة؛ الإصدار الأول لا يتتبع استهلاك المواد أو الإنتاج، لذا قد لا يمثل صافي الربح الفعلي.',
+    profit_accuracy_note_ar: 'يُحتسب صافي الربح بعد تكلفة البضاعة المباعة المسجلة يدوياً من استهلاك المخزون؛ سجّل الاستهلاك من صفحة المشتريات لتحديث النتيجة.',
   };
 }
