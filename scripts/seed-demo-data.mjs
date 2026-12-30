@@ -248,29 +248,32 @@ for (let month = 1; month <= 12; month += 1) {
     }
   }
 
-  // Close the daily cash session at month end (August includes a deliberate reconciliation difference).
-  const endDay = lastDayOf(month);
-  const endIso = iso(month, endDay);
-  let preview = sys.getCashPreview(endIso);
-  if (preview.expected_closing_balance < 0) {
-    sys.createFunding({
+  // Close month-end cash sessions (August includes a deliberate reconciliation difference).
+  // Leave December open so today's session can be closed and tested manually.
+  if (month < 12) {
+    const endDay = lastDayOf(month);
+    const endIso = iso(month, endDay);
+    let preview = sys.getCashPreview(endIso);
+    if (preview.expected_closing_balance < 0) {
+      sys.createFunding({
+        date: endIso,
+        funding_type: 'owner_capital',
+        source_name: 'المالك',
+        amount: -preview.expected_closing_balance + 10000,
+        notes: 'تغطية سيولة تجريبية',
+      });
+      bump('funding');
+      preview = sys.getCashPreview(endIso);
+    }
+    const hasDifference = month === 8;
+    const actual = preview.expected_closing_balance - (hasDifference ? 1750 : 0);
+    sys.closeCashSession({
       date: endIso,
-      funding_type: 'owner_capital',
-      source_name: 'المالك',
-      amount: -preview.expected_closing_balance + 10000,
-      notes: 'تغطية سيولة تجريبية',
+      actual_balance: actual,
+      difference_note: hasDifference ? 'عجز نقدي تجريبي لاختبار تسوية النقدية' : '',
     });
-    bump('funding');
-    preview = sys.getCashPreview(endIso);
+    bump('cash_session');
   }
-  const hasDifference = month === 8;
-  const actual = preview.expected_closing_balance - (hasDifference ? 1750 : 0);
-  sys.closeCashSession({
-    date: endIso,
-    actual_balance: actual,
-    difference_note: hasDifference ? 'عجز نقدي تجريبي لاختبار تسوية النقدية' : '',
-  });
-  bump('cash_session');
 }
 
 const health = sys.health();

@@ -19,7 +19,7 @@ export function getCashPreview(db, date) {
   if (lastClosed && sessionDate <= lastClosed) {
     const existing = db.prepare('SELECT * FROM cash_sessions WHERE session_date = ?').get(sessionDate);
     if (existing) return { ...existing, already_closed: true, movements: [] };
-    throw errors.alreadyClosed(sessionDate);
+    throw errors.closedThrough(sessionDate, lastClosed);
   }
 
   const openingBalance = lastClosed ? getCashBalance(db, lastClosed) : 0;

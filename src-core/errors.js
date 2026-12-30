@@ -17,6 +17,7 @@ export const errors = {
   noJournal: (type, id) => new AppError('JOURNAL_NOT_FOUND', `لا يوجد قيد نشط للعملية ${type} رقم ${id}`),
   notFound: (entity) => new AppError('NOT_FOUND', `${entity} غير موجود`),
   alreadyClosed: (date) => new AppError('SESSION_ALREADY_CLOSED', `تم إقفال اليومية النقدية لتاريخ ${date} مسبقاً`),
+  closedThrough: (date, lastClosed) => new AppError('SESSION_ALREADY_CLOSED', `يومية النقدية مقفلة حتى تاريخ ${lastClosed}؛ لا يمكن إقفال يومية ${date} بعد إقفال تاريخ لاحق`),
   earlierSessionOpen: (last) => new AppError('OUT_OF_ORDER_SESSION', `يجب إقفال اليومية النقدية بتاريخ ${last} قبل إقفال تاريخ سابق`),
   differenceNoteRequired: () => new AppError('CASH_DIFFERENCE_NOTE_REQUIRED', 'يوجد فرق بين الرصيد المتوقع والفعلي؛ يرجى إدخال توضيح للفرق'),
   paidLiability: () => new AppError('PAID_LIABILITY', 'لا يمكن تعديل أو إلغاء عملية مرتبطة بذمة تم سداد جزء منها'),
