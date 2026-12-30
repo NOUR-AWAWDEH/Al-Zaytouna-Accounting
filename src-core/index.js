@@ -4,6 +4,7 @@ import { AppError } from './errors.js';
 import * as sales from './services/sales.js';
 import * as purchases from './services/purchases.js';
 import * as cogs from './services/cogs.js';
+import * as wastage from './services/wastage.js';
 import * as expenses from './services/expenses.js';
 import * as funding from './services/funding.js';
 import * as withdrawals from './services/withdrawals.js';
@@ -58,6 +59,10 @@ export function createSystem(dbPath) {
     listCogsEntries: (filters) => cogs.listCogsEntries(db, filters),
     createCogsEntry: (data) => cogs.createCogsEntry(db, data),
     voidCogsEntry: (id, reason) => cogs.voidCogsEntry(db, id, reason),
+    listWastageEntries: (filters) => wastage.listWastageEntries(db, filters),
+    createWastageEntry: (data) => wastage.createWastageEntry(db, data),
+    voidWastageEntry: (id, reason) => wastage.voidWastageEntry(db, id, reason),
+    wastageSummary: (filters) => wastage.wastageSummary(db, filters),
 
     // Expenses
     listExpenses: (filters) => expenses.listExpenses(db, filters),
@@ -153,6 +158,10 @@ const COMMAND_MAP = Object.freeze({
   list_cogs_entries: (sys, p) => sys.listCogsEntries(p),
   create_cogs_entry: (sys, p) => sys.createCogsEntry(p),
   void_cogs_entry: (sys, p) => sys.voidCogsEntry(p.id, p.reason),
+  list_wastage_entries: (sys, p) => sys.listWastageEntries(p),
+  create_wastage_entry: (sys, p) => sys.createWastageEntry(p),
+  void_wastage_entry: (sys, p) => sys.voidWastageEntry(p.id, p.reason),
+  wastage_summary: (sys, p) => sys.wastageSummary(p),
 
   list_expenses: (sys, p) => sys.listExpenses(p),
   create_expense: (sys, p) => sys.createExpense(p),

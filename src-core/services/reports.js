@@ -1,5 +1,5 @@
 import { getCashBalance, getTrialBalance } from '../accounting/journal.js';
-import { CODE } from '../db/accounts.js';
+import { CODE, WASTAGE_CATEGORY_AR } from '../db/accounts.js';
 import { dateRangeFilter, normalizeText } from './helpers.js';
 import { creditorStatement } from './liabilities.js';
 
@@ -44,6 +44,7 @@ export const REPORT_LIST = Object.freeze([
   { key: 'profit_and_loss', title_ar: 'قائمة الدخل والأرباح والخسائر' },
   { key: 'financial_position', title_ar: 'المركز المالي' },
   { key: 'inventory_purchases', title_ar: 'تقرير المخزون والمشتريات' },
+  { key: 'wastage', title_ar: 'تقرير الهالك والفاقد' },
 ]);
 
 const sum = (rows, key) => rows.reduce((acc, r) => acc + Number(r[key] ?? 0), 0);
@@ -80,6 +81,7 @@ export function generateReport(db, key, options = {}) {
   const fundingRange = dateRangeFilter('funding_date', range);
   const withdrawalRange = dateRangeFilter('withdrawal_date', range);
   const debtRange = dateRangeFilter('debt_date', range);
+  const wastageRange = dateRangeFilter('w.waste_date', range);
   const sessionRange = dateRangeFilter('session_date', range);
   const cashRange = dateRangeFilter('entry_date', range);
 
@@ -300,8 +302,8 @@ export function generateReport(db, key, options = {}) {
         { section: 'النتيجة', code: '', description: 'صافي الربح / (الخسارة)', amount: net },
       ];
       const cogsNote = cogs === 0
-        ? 'تنبيه: لا توجد قيود على حساب تكلفة البضاعة المباعة (501) حتى تاريخ التقرير. سجّل استهلاك المخزون من صفحة المشتريات ليُخصم من المخزون ويظهر في مجمل الربح.'
-        : 'تُحتسب تكلفة البضاعة المباعة من القيود المسجلة على حساب 501 حتى تاريخ التقرير، ويُخصم الاستهلاك من رصيد المخزون.';
+        ? 'تنبيه: لا توجد قيود على حساب تكلفة البضاعة المباعة (501) حتى تاريخ التقرير. سجّل استهلاك المخزون من صفحة المشتريات ليُخصم من المخزون ويظهر في مجمل الربح. يُعرض الهالك والفاقد (العجين التالف والخبز الرديء) في حساب مستقل (514) ضمن المصروفات التشغيلية.'
+        : 'تُحتسب تكلفة البضاعة المباعة من القيود المسجلة على حساب 501 حتى تاريخ التقرير، ويُخصم الاستهلاك من رصيد المخزون. يُعرض الهالك والفاقد في حساب مستقل (514) ضمن المصروفات التشغيلية.';
       return report('قائمة الدخل والأرباح والخسائر',
         [{ key: 'section', label: 'البند' }, { key: 'code', label: 'رقم الحساب' }, COL.description, COL.amount],
         rows,
@@ -349,10 +351,30 @@ export function generateReport(db, key, options = {}) {
         GROUP BY pi.item_name ORDER BY amount DESC`).all(...purchaseRange.params);
       const cogs = db.prepare(`SELECT COALESCE(SUM(total_cost),0) AS amount FROM inventory_movements
         WHERE movement_type IN ('consumption','adjustment') ${dateRangeFilter('movement_date', range).sql}`).get(...dateRangeFilter('movement_date', range).params).amount;
+      const wastage = db.prepare(`SELECT COALESCE(SUM(total_cost),0) AS amount FROM inventory_movements
+        WHERE movement_type = 'wastage' ${dateRangeFilter('movement_date', range).sql}`).get(...dateRangeFilter('movement_date', range).params).amount;
       return report('تقرير المخزون والمشتريات',
         [COL.party, { key: 'quantity', label: 'الكمية' }, { key: 'average_cost', label: 'متوسط التكلفة' }, COL.amount],
-        rows, { amount: sum(rows, 'amount'), cogs: Number(cogs), purchased_during_period: byItem },
-        'يعرض المخزون القائم بتكلفة الشراء المتوسطة. يتم خصم الاستهلاك/تكلفة المبيعات عند تسجيله.');
+        rows, { amount: sum(rows, 'amount'), cogs: Number(cogs), wastage: Number(wastage), purchased_during_period: byItem },
+        'يعرض المخزون القائم بتكلفة الشراء المتوسطة. يتم خصم الاستهلاك/تكلفة المبيعات عند تسجيله، ويُخصم الهالك والفاقد (514) عند تسجيله من صفحة الهالك.');
+    }
+    case 'wastage': {
+      const rows = db.prepare(`SELECT w.waste_date AS date, w.category AS category_key,
+        l.item_name AS party, l.quantity, l.unit_name AS unit,
+        l.total_cost AS amount, ROUND(l.quantity * l.estimated_unit_cost) AS estimated_amount,
+        w.notes
+        FROM wastage_entry_lines l JOIN wastage_entries w ON w.id = l.wastage_entry_id
+        WHERE w.is_voided = 0 ${wastageRange.sql}
+        ORDER BY w.waste_date DESC, w.id DESC, l.id`).all(...wastageRange.params)
+        .map((r) => ({ ...r, type: WASTAGE_CATEGORY_AR[r.category_key] ?? r.category_key, quantity: Number(r.quantity) }));
+      const entryCount = db.prepare(`SELECT COUNT(*) AS count FROM wastage_entries
+        WHERE is_voided = 0 ${dateRangeFilter('waste_date', range).sql}`).get(...dateRangeFilter('waste_date', range).params).count;
+      return report('تقرير الهالك والفاقد',
+        [COL.date, COL.type, COL.party, { key: 'quantity', label: 'الكمية' }, { key: 'unit', label: 'الوحدة' },
+          COL.amount, { key: 'estimated_amount', label: 'قيمة تقديرية (غير مُقيّدة)' }, COL.notes],
+        rows,
+        { amount: sum(rows, 'amount'), estimated_amount: sum(rows, 'estimated_amount'), count: Number(entryCount) },
+        'المبلغ هو التكلفة المُقيّدة في حساب مصروف الهالك والفاقد (514) مقابل المخزون لأصناف المخزون (مثل العجين والدقيق). القيمة التقديرية تخص منتجات جاهزة غير مخزّنة (مثل الخبز الرديء) وتُعرض للمتابعة فقط دون قيد محاسبي، لأن تكلفتها احتُسبت عند استهلاك العجين.');
     }
     default:
       throw new Error('UNKNOWN_REPORT');

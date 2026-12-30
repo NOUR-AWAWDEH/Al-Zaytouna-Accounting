@@ -114,6 +114,7 @@ Display the following information:
 - Total family withdrawals.
 - Total funding and financial support.
 - Total liabilities and debts.
+- Today's wastage (الهالك والفاقد) and total wastage.
 - Profit and loss.
 - Current month summary.
 
@@ -177,7 +178,34 @@ Provide:
 - Purchase totals by item.
 - Purchase totals by supplier.
 
-## 4.4 Expenses
+## 4.4 Wastage (الهالك والفاقد)
+
+Register stock lost or spoiled during daily work — e.g. dough lost or spoiled before/during baking, and finished bread/pastries of bad quality, burnt, or otherwise unsellable.
+
+Fields:
+- Date.
+- Wastage category (سبب الهالك): lost/spoiled dough (عجين), bad-quality bread (خبز رديء الجودة), burnt (احتراق), spoiled/expired (تلف أو انتهاء صلاحية), other (سبب آخر).
+- Lines: item name, quantity, unit (كغ، قطعة، …), notes.
+
+Each line is one of two kinds:
+
+1. **From inventory** (flour, dough kept as an inventory item, cheese, …): select the inventory item; quantity must not exceed the available stock; cost is calculated at the item's weighted average purchase cost. The stock leaves inventory and the loss is expensed: Debit Wastage Expense (514) / Credit Inventory (104). No cash effect.
+2. **Finished product not held in inventory** (baked bread/pastries): free-text item name plus quantity and unit; an optional estimated unit cost may be recorded for reporting only (قيمة تقديرية — it never posts to the journals). Its ingredient cost is already counted when the dough/materials are consumed (account 501), so recording it again would double-count the loss. Quantity-only recording still tracks how much was wasted and why.
+
+Required operations:
+- Create wastage entries (one date/category, multiple lines).
+- List wastage history with date and category filters.
+- Safely void an entry: reverse its journal entry (if any) and restore the inventory quantities.
+- Wastage summary by date range and by category/item (see the Wastage Report).
+
+Accounting rules:
+
+- Wastage is **not** COGS (501) and **not** a cash expense: costed wastage is Dr 514 / Cr 104 only, so inventory, profit, and the trial balance stay consistent.
+- Wastage must appear as its own line in Profit and Loss (account 514), separate from Cost of Goods Sold.
+- Quantities can never exceed available inventory for inventory-linked lines (validated atomically, like COGS consumption).
+- Editing follows the COGS pattern: entries are corrected by voiding and re-recording, never by silent edits that duplicate journal entries.
+
+## 4.5 Expenses
 
 Register operating expenses.
 
@@ -209,7 +237,7 @@ Credit expenses create liabilities.
 
 Operating expenses must remain separate from inventory purchases.
 
-## 4.5 Funding and Financial Support
+## 4.6 Funding and Financial Support
 
 This module must support recording money received by the business from different sources.
 
@@ -241,7 +269,7 @@ If the amount is non-repayable support, it must not be classified as a loan or s
 
 Loans must never be treated as sales revenue or profit.
 
-## 4.6 Withdrawals
+## 4.7 Withdrawals
 
 This is a very important module.
 
@@ -275,7 +303,7 @@ These transactions must appear in separate reports.
 
 Provide an option to record the amount as a receivable from the individual if it is an advance or a recoverable amount, rather than treating it as a permanent withdrawal.
 
-## 4.7 Liabilities and Debts
+## 4.8 Liabilities and Debts
 
 Manage all amounts owed by the business.
 
@@ -303,7 +331,7 @@ Cash payments decrease cash and reduce the corresponding liability.
 
 Provide a separate statement for each creditor.
 
-## 4.8 Cash Management
+## 4.9 Cash Management
 
 I want a simple daily cash management system.
 
@@ -332,7 +360,7 @@ If a difference exists, record it and request a note explaining the difference.
 
 Do not allow daily cash closing without displaying the reconciliation result.
 
-## 4.9 Reports
+## 4.10 Reports
 
 Generate the following reports automatically:
 
@@ -349,6 +377,7 @@ Generate the following reports automatically:
 11. Profit and Loss Statement.
 12. Financial Position Report.
 13. Inventory and Purchases Report.
+14. Wastage Report (الهالك والفاقد) — by date, category, and item, with journaled cost and estimated (non-journaled) value shown separately.
 
 Date filters:
 
@@ -423,8 +452,8 @@ Use the following chart of accounts as the foundation of the system.
 511 – Rent Expense
 
 512 – Gas Expense
-
-Additional subaccounts may be added when necessary, but do not change the main accounts without a valid accounting reason.
+513 – Other Expenses
+514 – Wastage Expense (مصروف الهالك والفاقد) — approved subaccount for lost dough and bad-quality/spoiled bread; kept separate from COGS (501) so normal consumption is not mixed with losses.
 
 # 6. Accounting Rules and Automatic Journal Entries
 
@@ -468,6 +497,14 @@ Debit: Electricity Expense 50
 
 Credit: Cash 50
 
+### Wastage: Dough Lost Worth 20 NIS (from inventory)
+
+Debit: Wastage Expense (514) 20
+
+Credit: Inventory (104) 20
+
+Quantity-only finished-bread wastage (already consumed via COGS) posts no journal; its optional estimated value is for reporting only.
+
 All journal entries must satisfy the accounting equation:
 
 Total Debits = Total Credits.
@@ -494,7 +531,9 @@ Suggested core tables:
 - cash_sessions
 - cash_movements
 - inventory_items
-- inventory_movements
+- inventory_movements (movement types: purchase_in, consumption, wastage, adjustment)
+- wastage_entries
+- wastage_entry_lines
 - settings
 
 Requirements:
@@ -548,14 +587,15 @@ Sidebar navigation:
 1. Dashboard.
 2. Sales.
 3. Purchases.
-4. Expenses.
-5. Funding and Support.
-6. Withdrawals.
-7. Liabilities and Debts.
-8. Cash Management.
-9. Reports.
-10. Chart of Accounts.
-11. Settings.
+4. Wastage (الهالك والفاقد).
+5. Expenses.
+6. Funding and Support.
+7. Withdrawals.
+8. Liabilities and Debts.
+9. Cash Management.
+10. Reports.
+11. Chart of Accounts.
+12. Settings.
 
 # 10. Approved Configuration
 
@@ -564,6 +604,7 @@ These are final approved decisions and must be respected:
 - Accounting start date: January 1, 2026 by default, manually editable in Settings (not after the first recorded entry).
 - Currency: NIS.
 - Inventory: Purchases-based only.
+- Wastage: separate module (account 514); costed wastage leaves inventory (Dr 514 / Cr 104), finished-product wastage is tracked by quantity with an optional non-journaled estimated value.
 - Cash management: Daily balance with reconciliation.
 - Backup: Manual + scheduled daily at 13:00 to `C:\Backup`, keep last 30 days; no cloud.
 - Operation: Fully offline.
@@ -603,6 +644,7 @@ Implement the project in the following phases.
 
 - Sales.
 - Purchases.
+- Wastage (lost dough / bad-quality bread).
 - Expenses.
 
 ## Phase 3: Financial Management
@@ -731,3 +773,38 @@ Automatically save a consistent copy of the live SQLite database every day at 13
 - Validation-failure case: the partial file is not counted as a successful backup and an Arabic status is shown in Settings.
 - Disable automatic backup in Settings: the Task Scheduler job is removed and no new automatic backups are created; manual backup/restore still work.
 - Existing manual backup/restore flows and `npm test` still pass; add automated tests for the automatic filename pattern, the catch-up decision, and retention pruning (keeping that logic in the core layer, independent of the UI). 
+
+---
+
+# New Task: Wastage Module — Lost Dough & Bad-Quality Bread (Approved 2026-12-30)
+
+## Goal
+
+Record stock lost during daily work — dough that is lost/spoiled, and finished bread/pastries that are of bad quality, burnt, or otherwise unsellable — so the loss is visible in quantity, reason, and cost instead of silently distorting inventory and profit. This adds module 4.4, account 514, and the `wastage_entries` / `wastage_entry_lines` tables, and amends Sections 4.1, 4.9/4.10 (reports), 5, 6, 7, 9, 10, and 12 accordingly. The system remains fully offline with Arabic RTL UI.
+
+## Approved decisions
+
+- Dedicated sidebar module «الهالك والفاقد» after Purchases, plus a wastage card/row on the Dashboard and a Wastage Report.
+- New expense account **514 – مصروف الهالك والفاقد (Wastage Expense)**, separate from COGS (501): normal consumption stays in 501, losses go to 514.
+- Categories (سبب الهالك): `dough_loss` (فقدان/تلف عجين), `bad_quality` (خبز رديء الجودة أو تالف), `burnt` (احتراق), `spoiled` (تلف أو انتهاء صلاحية), `other` (سبب آخر).
+- Two line kinds in one entry: (a) inventory-linked lines costed at weighted average cost, validated against available stock; (b) finished-product lines (not in inventory) tracked by quantity/unit with an optional estimated unit cost that is **reporting-only** and never journaled.
+- Corrections follow the COGS pattern: void (with reason) and re-record; no silent edit of a journaled entry.
+
+## Requirements
+
+1. Core service `src-core/services/wastage.js` (mirroring `cogs.js`): `createWastageEntry`, `listWastageEntries`, `voidWastageEntry`, `wastageSummary`, exposed in `src-core/index.js` as `create_wastage_entry` / `list_wastage_entries` / `void_wastage_entry` / `wastage_summary` commands. All writes transactional; dates respect the accounting start date and closed cash periods (`assertDateEditable`).
+2. Schema: `wastage_entries` (date, category CHECK, journaled `total_cost`, reporting-only `estimated_total`, notes, void fields) and `wastage_entry_lines` (optional inventory FK, item name, unit text, quantity, journaled unit/total cost, estimated unit cost). `inventory_movements.movement_type` gains `'wastage'` with a `wastage_entry_id` column, including a safe rebuild migration for databases created before this module (existing movements preserved).
+3. Journal: costed wastage posts Dr 514 / Cr 104 (reference type `wastage`); quantity-only entries post no journal. Voiding reverses the journal (when present), deletes the wastage movements, recomputes inventory from movements, and keeps the voided row as history. Inventory subledger must always equal the 104 ledger balance.
+4. Validation (Arabic errors, atomic — no partial writes): invalid category/date, non-positive quantity, missing finished-item name, negative/non-integer estimated cost, and insufficient inventory (including merged duplicate lines for the same item) are rejected.
+5. Reports: new `wastage` report (date, Arabic category, item, quantity, unit, journaled amount, estimated amount, notes) with date presets, print, and CSV; journaled and estimated totals shown separately. Account 514 appears automatically in Profit and Loss and the trial balance; the Inventory/Purchases report also exposes a wastage total.
+6. Dashboard: today's wastage, total wastage, and current-month wastage computed from the database.
+7. UI (Arabic, RTL): a «الهالك والفاقد» page with an entry form (date, category, notes, multi-line editor supporting both line kinds with available-quantity display for inventory items), history table with category filter, totals, and void-with-reason. No English labels are shown to the user.
+8. No cash effect: wastage never touches الصندوق (101), liabilities, or sales.
+
+## Acceptance tests
+
+- Purchase flour/dough, record dough wastage: Dr 514 / Cr 104 posted once, inventory quantity/value and ledger 104 decrease together, cash unchanged, P&L shows 514 separately from 501.
+- Wastage quantity above available stock (including two lines for the same item that only exceed stock combined) is rejected with an Arabic error and writes nothing.
+- Bad-quality finished bread recorded without an inventory item: quantity/reason/estimated value are stored and reported, no journal is posted, inventory is unchanged.
+- Voiding a costed entry restores inventory and balances; voiding a quantity-only entry succeeds without a journal; double-void is rejected.
+- Wastage report and dashboard figures match the recorded entries; `npm test` passes with new wastage tests (journal, stock limits, void restore, report, command dispatch, legacy-DB migration).

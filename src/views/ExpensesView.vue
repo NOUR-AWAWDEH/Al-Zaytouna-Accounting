@@ -158,7 +158,7 @@ onMounted(loadRows);
 <template>
   <section class="view-section">
     <PageHeader
-      :title="ar.nav[3].label"
+      :title="ar.nav[4].label"
       subtitle="تسجيل المصروفات التشغيلية ومتابعتها بشكل مستقل عن مشتريات المخزون"
       icon="expenses"
       :loading="loadingList"

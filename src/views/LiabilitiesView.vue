@@ -383,7 +383,7 @@ onMounted(loadAll);
 <template>
   <section class="view-section">
     <PageHeader
-      :title="ar.nav[6].label"
+      :title="ar.nav[7].label"
       subtitle="إدارة الالتزامات والديون والسداد وكشوف حساب الدائنين"
       icon="liabilities"
       :loading="loadingList"

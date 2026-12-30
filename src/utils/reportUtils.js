@@ -14,6 +14,7 @@ const MONEY_COLUMNS = new Set([
   'amount', 'cash', 'credit', 'outstanding', 'amount_paid', 'opening_balance',
   'cash_receipts', 'cash_payments', 'withdrawals', 'expected', 'actual', 'difference',
   'average_cost', 'cash_in', 'cash_out', 'balance', 'debit', 'credit', 'closing_balance',
+  'estimated_amount',
 ]);
 
 export function isReportMoneyColumn(key) {

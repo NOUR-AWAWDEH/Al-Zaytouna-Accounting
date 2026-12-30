@@ -6,6 +6,7 @@ import { purchasesSummary } from './purchases.js';
 import { salesSummary } from './sales.js';
 import { withdrawalsSummary } from './withdrawals.js';
 import { getCashStatus } from './cash.js';
+import { wastageSummary } from './wastage.js';
 
 function monthBounds(date) {
   const [y, m] = date.split('-').map(Number);
@@ -33,6 +34,7 @@ export function getDashboard(db, date = new Date().toISOString().slice(0, 10)) {
     COALESCE(SUM(CASE WHEN direction = 'out' AND reference_type = 'withdrawal' THEN amount ELSE 0 END), 0) AS withdrawals
     FROM cash_movements WHERE entry_date = ?`).get(date);
   const todayWithdrawals = withdrawalsSummary(db, { from: date, to: date });
+  const todayWastage = wastageSummary(db, { from: date, to: date });
   const allWithdrawals = withdrawalsSummary(db);
   const cashStatus = getCashStatus(db, date);
   const currentMonth = {
@@ -41,6 +43,7 @@ export function getDashboard(db, date = new Date().toISOString().slice(0, 10)) {
     sales: salesSummary(db, month),
     purchases: purchasesSummary(db, month),
     expenses: expensesSummary(db, month),
+    wastage: wastageSummary(db, month),
     withdrawals: withdrawalsSummary(db, month),
     funding: fundingSummary(db, month),
     net_cash_movement: db.prepare(`SELECT
@@ -56,6 +59,9 @@ export function getDashboard(db, date = new Date().toISOString().slice(0, 10)) {
     today_credit_sales: todaySales.credit_total,
     today_purchases: todayPurchases.total,
     today_expenses: todayExpenses.total,
+    today_wastage: todayWastage.total_cost,
+    today_wastage_estimated: todayWastage.estimated_total,
+    total_wastage: wastageSummary(db).total_cost,
     today_net_cash_movement: Number(todayCash.receipts) - Number(todayCash.payments) - Number(todayCash.withdrawals),
     today_cash_receipts: Number(todayCash.receipts),
     today_cash_payments: Number(todayCash.payments) + Number(todayCash.withdrawals),

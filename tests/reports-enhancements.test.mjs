@@ -10,7 +10,7 @@ const JAN = { preset: 'custom', from: '2027-01-01', to: '2027-01-31' };
 const FEB = { preset: 'custom', from: '2027-02-01', to: '2027-02-28' };
 
 describe('Deferred report enhancements', () => {
-  it('exposes all 16 reports and generates each one from the database', (t) => {
+  it('exposes all 17 reports and generates each one from the database', (t) => {
     const sys = makeSys(t);
     const keys = sys.REPORT_LIST.map((r) => r.key);
     for (const key of ['sales_breakdown', 'supplier_purchases', 'creditor_statement', 'profit_and_loss']) {
@@ -18,14 +18,14 @@ describe('Deferred report enhancements', () => {
     }
     for (const entry of sys.REPORT_LIST) assertArabic(entry.title_ar, entry.key);
     const all = sys.getAllReports(JAN);
-    assert.equal(all.length, 16);
+    assert.equal(all.length, 17);
     for (const report of all) {
       assertArabic(report.title_ar, report.key);
       assert.ok(Array.isArray(report.columns) && Array.isArray(report.rows));
       assert.equal(report.key, sys.REPORT_LIST.find((r) => r.key === report.key).key);
       assert.ok(reportToCsv(report).startsWith('\uFEFF'), `CSV for ${report.key} has UTF-8 BOM`);
     }
-    assert.equal(executeCommand(':memory:', 'get_report_list').data.length, 16);
+    assert.equal(executeCommand(':memory:', 'get_report_list').data.length, 17);
   });
 
   it('sales_breakdown lists individual non-voided sales with cash/credit totals and date filter', (t) => {

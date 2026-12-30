@@ -158,7 +158,7 @@ onMounted(loadRows);
 <template>
   <section class="view-section">
     <PageHeader
-      :title="ar.nav[4].label"
+      :title="ar.nav[5].label"
       subtitle="تسجيل القروض ومساهمات رأس المال والدعم المالي بحسب طبيعتها المحاسبية الصحيحة"
       icon="funding"
       :loading="loadingList"

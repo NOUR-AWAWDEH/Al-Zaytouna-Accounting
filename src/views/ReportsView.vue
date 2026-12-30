@@ -20,7 +20,7 @@ import Icon from '../components/Icon.vue';
 const REPORT_GROUPS = [
   {
     label: 'المبيعات والمشتريات',
-    keys: ['daily_sales', 'monthly_sales', 'sales_breakdown', 'purchases', 'supplier_purchases', 'inventory_purchases'],
+    keys: ['daily_sales', 'monthly_sales', 'sales_breakdown', 'purchases', 'supplier_purchases', 'inventory_purchases', 'wastage'],
   },
   {
     label: 'المصروفات والسحوبات والتمويل',
@@ -53,6 +53,7 @@ const FALLBACK_LIST = [
   { key: 'profit_and_loss', title_ar: 'قائمة الدخل والأرباح والخسائر' },
   { key: 'financial_position', title_ar: 'المركز المالي' },
   { key: 'inventory_purchases', title_ar: 'تقرير المخزون والمشتريات' },
+  { key: 'wastage', title_ar: 'تقرير الهالك والفاقد' },
 ];
 
 const reportList = ref(FALLBACK_LIST);

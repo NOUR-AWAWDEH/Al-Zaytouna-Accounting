@@ -10,6 +10,7 @@ import Toast from './components/Toast.vue';
 import DashboardView from './views/DashboardView.vue';
 import SalesView from './views/SalesView.vue';
 import PurchasesView from './views/PurchasesView.vue';
+import WastageView from './views/WastageView.vue';
 import ExpensesView from './views/ExpensesView.vue';
 import FundingView from './views/FundingView.vue';
 import WithdrawalsView from './views/WithdrawalsView.vue';
@@ -23,6 +24,7 @@ const VIEW_COMPONENTS = {
   dashboard: DashboardView,
   sales: SalesView,
   purchases: PurchasesView,
+  wastage: WastageView,
   expenses: ExpensesView,
   funding: FundingView,
   withdrawals: WithdrawalsView,

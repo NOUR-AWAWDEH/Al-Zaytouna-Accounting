@@ -46,6 +46,7 @@ export const ACCOUNTS = [
   { code: '512', name_ar: 'مصروف الغاز', name_en: 'Gas Expense', type: 'expense', parent_code: null },
   { code: '513', name_ar: 'مصروفات أخرى', name_en: 'Other Expenses', type: 'expense', parent_code: null, is_subaccount: true },
   { code: '5131', name_ar: 'فرق التسوية النقدية', name_en: 'Cash Reconciliation Shortage', type: 'expense', parent_code: '513', is_subaccount: true },
+  { code: '514', name_ar: 'مصروف الهالك والفاقد', name_en: 'Wastage Expense', type: 'expense', parent_code: null, is_subaccount: true },
 ];
 
 export const ACCOUNT = Object.freeze(
@@ -86,6 +87,15 @@ export const CODE = Object.freeze({
   GAS: '512',
   OTHER_EXPENSE: '513',
   CASH_SHORTAGE: '5131',
+  WASTAGE: '514',
+});
+
+export const WASTAGE_CATEGORY_AR = Object.freeze({
+  dough_loss: 'فقدان / تلف عجين',
+  bad_quality: 'خبز رديء الجودة أو تالف',
+  burnt: 'احتراق',
+  spoiled: 'تلف أو انتهاء صلاحية',
+  other: 'سبب آخر',
 });
 
 export const EXPENSE_CATEGORY_ACCOUNT = Object.freeze({

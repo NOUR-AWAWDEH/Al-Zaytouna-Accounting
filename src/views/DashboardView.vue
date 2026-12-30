@@ -108,6 +108,13 @@ onMounted(loadDashboard);
           tone="warning"
         />
         <StatCard
+          :title="ar.dashboard.todayWastage"
+          :value="data.today_wastage"
+          icon="wastage"
+          tone="danger"
+          :subtitle="`${ar.dashboard.totalWastage}: ${formatMoney(data.total_wastage)}`"
+        />
+        <StatCard
           :title="ar.dashboard.todayNetCash"
           :value="data.today_net_cash_movement"
           icon="cash"
@@ -188,6 +195,10 @@ onMounted(loadDashboard);
               <div class="kv-item">
                 <span class="kv-label">{{ ar.dashboard.monthExpenses }}</span>
                 <span class="kv-value num" dir="ltr">{{ formatMoney(data.current_month?.expenses?.total) }}</span>
+              </div>
+              <div class="kv-item">
+                <span class="kv-label">{{ ar.dashboard.monthWastage }}</span>
+                <span class="kv-value num" dir="ltr">{{ formatMoney(data.current_month?.wastage?.total_cost) }}</span>
               </div>
               <div class="kv-item">
                 <span class="kv-label">{{ ar.dashboard.monthWithdrawals }}</span>

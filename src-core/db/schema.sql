@@ -132,7 +132,8 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
   inventory_item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
   purchase_item_id INTEGER REFERENCES purchase_items(id) ON DELETE SET NULL,
   cogs_entry_id INTEGER REFERENCES cogs_entries(id) ON DELETE RESTRICT,
-  movement_type TEXT NOT NULL CHECK (movement_type IN ('purchase_in', 'consumption', 'adjustment')),
+  wastage_entry_id INTEGER REFERENCES wastage_entries(id) ON DELETE RESTRICT,
+  movement_type TEXT NOT NULL CHECK (movement_type IN ('purchase_in', 'consumption', 'wastage', 'adjustment')),
   quantity REAL NOT NULL,
   unit_cost INTEGER NOT NULL CHECK (unit_cost >= 0),
   total_cost INTEGER NOT NULL CHECK (total_cost >= 0),
@@ -140,6 +141,39 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_inventory_movements_date ON inventory_movements(movement_date);
+
+-- Wastage (الهالك والفاقد): lost dough and bad-quality/spoiled finished bread.
+-- total_cost is the journaled amount (Dr 514 / Cr 104) for inventory-linked
+-- lines; estimated_total is reporting-only for finished products whose
+-- ingredient cost was already counted through COGS consumption.
+CREATE TABLE IF NOT EXISTS wastage_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  waste_date TEXT NOT NULL,
+  category TEXT NOT NULL CHECK (category IN (
+    'dough_loss', 'bad_quality', 'burnt', 'spoiled', 'other'
+  )),
+  total_cost INTEGER NOT NULL DEFAULT 0 CHECK (total_cost >= 0),
+  estimated_total INTEGER NOT NULL DEFAULT 0 CHECK (estimated_total >= 0),
+  notes TEXT NOT NULL DEFAULT '',
+  is_voided INTEGER NOT NULL DEFAULT 0 CHECK (is_voided IN (0, 1)),
+  void_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_wastage_date ON wastage_entries(waste_date, is_voided);
+
+CREATE TABLE IF NOT EXISTS wastage_entry_lines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  wastage_entry_id INTEGER NOT NULL REFERENCES wastage_entries(id) ON DELETE RESTRICT,
+  inventory_item_id INTEGER REFERENCES inventory_items(id) ON DELETE RESTRICT,
+  item_name TEXT NOT NULL,
+  unit_name TEXT NOT NULL DEFAULT '',
+  quantity REAL NOT NULL CHECK (quantity > 0),
+  unit_cost INTEGER NOT NULL DEFAULT 0 CHECK (unit_cost >= 0),
+  total_cost INTEGER NOT NULL DEFAULT 0 CHECK (total_cost >= 0),
+  estimated_unit_cost INTEGER NOT NULL DEFAULT 0 CHECK (estimated_unit_cost >= 0)
+);
+CREATE INDEX IF NOT EXISTS idx_wastage_lines_entry ON wastage_entry_lines(wastage_entry_id);
 
 CREATE TABLE IF NOT EXISTS expenses (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

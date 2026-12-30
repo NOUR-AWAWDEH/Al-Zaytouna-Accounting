@@ -36,6 +36,8 @@ export function openDatabase(dbPath) {
     db.exec('ALTER TABLE inventory_movements ADD COLUMN cogs_entry_id INTEGER REFERENCES cogs_entries(id) ON DELETE RESTRICT');
   }
   db.exec('CREATE INDEX IF NOT EXISTS idx_inventory_movements_cogs ON inventory_movements(cogs_entry_id)');
+  migrateInventoryMovementsWastage(db);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_inventory_movements_wastage ON inventory_movements(wastage_entry_id)');
   migrateCashSessionsExpectedCheck(db);
 
   db.exec('BEGIN IMMEDIATE');
@@ -59,6 +61,57 @@ export function openDatabase(dbPath) {
     throw error;
   }
   return db;
+}
+
+/**
+ * Rebuilds inventory_movements when it predates wastage: adds the
+ * wastage_entry_id column and allows movement_type 'wastage' (SQLite CHECK
+ * constraints cannot be altered in place). All columns are preserved; missing
+ * optional columns (cogs_entry_id on very old databases) default to NULL.
+ * No table references inventory_movements, so the rebuild is safe.
+ */
+function migrateInventoryMovementsWastage(db) {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'inventory_movements'").get();
+  const cols = db.prepare('PRAGMA table_info(inventory_movements)').all().map((c) => c.name);
+  if (row?.sql?.includes("'wastage'") && cols.includes('wastage_entry_id')) return;
+  const has = (name) => (cols.includes(name) ? name : null);
+  const selectFor = (name, fallback) => has(name) ?? fallback;
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    db.exec(`CREATE TABLE inventory_movements_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      inventory_item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+      purchase_item_id INTEGER REFERENCES purchase_items(id) ON DELETE SET NULL,
+      cogs_entry_id INTEGER REFERENCES cogs_entries(id) ON DELETE RESTRICT,
+      wastage_entry_id INTEGER REFERENCES wastage_entries(id) ON DELETE RESTRICT,
+      movement_type TEXT NOT NULL CHECK (movement_type IN ('purchase_in', 'consumption', 'wastage', 'adjustment')),
+      quantity REAL NOT NULL,
+      unit_cost INTEGER NOT NULL CHECK (unit_cost >= 0),
+      total_cost INTEGER NOT NULL CHECK (total_cost >= 0),
+      movement_date TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    )`);
+    db.exec(`INSERT INTO inventory_movements_new
+      (id, inventory_item_id, purchase_item_id, cogs_entry_id, wastage_entry_id, movement_type, quantity, unit_cost, total_cost, movement_date, created_at)
+      SELECT ${selectFor('id', 'NULL')}, ${selectFor('inventory_item_id', 'NULL')},
+        ${selectFor('purchase_item_id', 'NULL')}, ${selectFor('cogs_entry_id', 'NULL')}, NULL,
+        ${selectFor('movement_type', "'adjustment'")}, ${selectFor('quantity', '0')},
+        ${selectFor('unit_cost', '0')}, ${selectFor('total_cost', '0')},
+        ${selectFor('movement_date', "''")}, ${selectFor('created_at', "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")}
+      FROM inventory_movements`);
+    db.exec('DROP TABLE inventory_movements');
+    db.exec('ALTER TABLE inventory_movements_new RENAME TO inventory_movements');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_inventory_movements_date ON inventory_movements(movement_date)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_inventory_movements_cogs ON inventory_movements(cogs_entry_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_inventory_movements_wastage ON inventory_movements(wastage_entry_id)');
+    db.exec('COMMIT');
+  } catch (error) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    throw error;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
 }
 
 /**

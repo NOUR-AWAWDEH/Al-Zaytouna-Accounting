@@ -234,7 +234,7 @@ onMounted(loadRows);
 <template>
   <section class="view-section">
     <PageHeader
-      :title="ar.nav[5].label"
+      :title="ar.nav[6].label"
       subtitle="فصل مسحوبات المالك والعائلة عن المصروفات التشغيلية وتمييز السلف القابلة للاسترداد"
       icon="withdrawals"
       :loading="loadingList"
