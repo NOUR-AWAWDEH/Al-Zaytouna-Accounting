@@ -126,11 +126,15 @@ async function browseBackupSave() {
 }
 
 async function createBackup() {
-  const destination = backupSavePath.value.trim();
-  if (!destination) {
-    notifyError(ar.messages.backupPathRequired);
-    return;
+  let destination = backupSavePath.value.trim();
+  if (!destination && isTauri()) {
+    // Packaged app: let the user pick the destination with the Windows dialog.
+    await browseBackupSave();
+    destination = backupSavePath.value.trim();
+    if (!destination) return; // user cancelled the dialog
   }
+  // Browser preview mode has no file dialog: an empty path means the core
+  // saves a timestamped backup into a "backups" folder next to the database.
   backingUp.value = true;
   try {
     lastBackup.value = await call('create_backup', { destination_path: destination });
@@ -404,7 +408,7 @@ onMounted(loadAll);
           <div class="sub-card">
             <h4 class="sub-card-title">{{ ar.settingsView.createBackupCard }}</h4>
             <div class="form-field">
-              <label for="backup-save-path">{{ ar.fields.backupSavePath }} <span class="req">*</span></label>
+              <label for="backup-save-path">{{ ar.fields.backupSavePath }}</label>
               <div class="path-input-row">
                 <input
                   id="backup-save-path"
@@ -420,8 +424,8 @@ onMounted(loadAll);
                 </button>
               </div>
               <p class="form-hint">
+                اترك الحقل فارغاً لحفظ نسخة تلقائياً في مجلد «backups» بجانب قاعدة البيانات مع التاريخ والوقت في اسمها، أو اكتب مساراً كاملاً من اختيارك.
                 الاسم المقترح: <span class="num" dir="ltr">{{ suggestedBackupName }}</span>
-                — {{ ar.messages.pathHintDev }}
               </p>
             </div>
 

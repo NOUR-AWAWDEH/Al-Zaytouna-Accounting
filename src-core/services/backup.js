@@ -4,10 +4,26 @@ import { dirname, resolve } from 'node:path';
 import { AppError, errors } from '../errors.js';
 import { verifyAllJournalsBalanced } from '../accounting/journal.js';
 
+/** Default backup location when the user leaves the destination empty (browser/dev mode has no file dialog). */
+export function defaultBackupPath(currentDbPath = null) {
+  const baseDir = currentDbPath && currentDbPath !== ':memory:'
+    ? dirname(resolve(currentDbPath))
+    : process.cwd();
+  const now = new Date().toISOString();
+  const stamp = `${now.slice(0, 10)}-${now.slice(11, 19).replace(/:/g, '')}`;
+  let dest = resolve(baseDir, 'backups', `zaytouna-backup-${stamp}.sqlite`);
+  let counter = 1;
+  while (existsSync(dest)) {
+    dest = resolve(baseDir, 'backups', `zaytouna-backup-${stamp}-${counter}.sqlite`);
+    counter += 1;
+  }
+  return dest;
+}
+
 /** Manual backup: creates a consistent copy of the SQLite database via VACUUM INTO. */
 export function createBackup(db, destinationPath, currentDbPath = null) {
-  if (!destinationPath || typeof destinationPath !== 'string') {
-    throw new AppError('INVALID_BACKUP_PATH', 'مسار حفظ النسخة الاحتياطية مطلوب');
+  if (!destinationPath || typeof destinationPath !== 'string' || !destinationPath.trim()) {
+    destinationPath = defaultBackupPath(currentDbPath);
   }
   const dest = resolve(destinationPath);
   if (currentDbPath && resolve(currentDbPath) === dest) {
