@@ -418,7 +418,7 @@ onMounted(loadRows);
       <div v-if="settleTarget" class="kv-stack">
         <div class="kv-row">
           <span>{{ ar.fields.beneficiary }}</span>
-          <strong>{{ settleTarget.beneficiary || settleTarget.withdrawal_type }}</strong>
+          <strong>{{ settleTarget.beneficiary || ar.withdrawalTypes[settleTarget.withdrawal_type] || '—' }}</strong>
         </div>
         <div class="kv-row">
           <span>{{ ar.messages.advanceRemainingLabel }}</span>

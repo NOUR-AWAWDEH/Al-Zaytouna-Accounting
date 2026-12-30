@@ -48,6 +48,14 @@ export const REPORT_LIST = Object.freeze([
 
 const sum = (rows, key) => rows.reduce((acc, r) => acc + Number(r[key] ?? 0), 0);
 
+const DEBT_TYPE_AR = Object.freeze({
+  supplier: 'دين مورد',
+  loan: 'قرض',
+  repayable_funding: 'تمويل قابل للرد',
+  accrued_expense: 'مصروف مستحق',
+  other: 'التزام آخر',
+});
+
 function buildReport(title, columns, rows, totals = {}, notesAr = '') {
   return { title_ar: title, columns, rows, totals, notes_ar: notesAr };
 }
@@ -211,7 +219,7 @@ export function generateReport(db, key, options = {}) {
         ...st.liabilities.filter((l) => inRange(l.debt_date)).map((l) => ({
           date: l.debt_date,
           type: 'التزام',
-          description: l.debt_type,
+          description: DEBT_TYPE_AR[l.debt_type] ?? 'التزام',
           debit: Number(l.original_amount),
           credit: 0,
           notes: l.notes || '',
@@ -238,7 +246,7 @@ export function generateReport(db, key, options = {}) {
           { key: 'credit', label: 'دائن (سداد)' }, { key: 'balance', label: 'الرصيد المتبقي' }, COL.notes],
         rows,
         { opening_balance: openingBalance, period_debit: periodDebit, period_credit: periodCredit, closing_balance: closingBalance },
-        'يُحتسب الرصيد الافتتاحي من الحركات السابقة للفترة، ثم تُعرض الالتزامات ودفعات السداد ضمن الفترة المحددة مع الرصيد المتحرك. يمكن طباعته أو تصديره إلى CSV.');
+        'يُحتسب الرصيد الافتتاحي من الحركات السابقة للفترة، ثم تُعرض الالتزامات ودفعات السداد ضمن الفترة المحددة مع الرصيد المتحرك. يمكن طباعته أو تصديره إلى ملف جداول البيانات.');
       r.meta = { creditor_name: creditorName, creditors };
       return r;
     }
