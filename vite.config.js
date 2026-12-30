@@ -8,6 +8,10 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 5173,
     strictPort: false,
+    watch: {
+      // Tauri build artifacts are large and can be locked on Windows, which crashes chokidar.
+      ignored: ['**/src-tauri/**'],
+    },
     proxy: {
       '/api': {
         target: 'http://127.0.0.1:47821',
