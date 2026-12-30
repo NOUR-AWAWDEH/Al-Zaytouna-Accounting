@@ -681,4 +681,15 @@ The first should be classified as an appropriate owner withdrawal or distributio
 
 The second should be recorded as Accounts Receivable.
 
-**Development recommendation:** Start with the database architecture and accounting engine. Do not allow the agent to jump directly into frontend development. Getting the accounting foundation right is essential to avoid rebuilding the application later. 
+**Development recommendation:** Start with the database architecture and accounting engine. Do not allow the agent to jump directly into frontend development. Getting the accounting foundation right is essential to avoid rebuilding the application later.
+
+---
+
+# Deferred Report Enhancements (To Do Later)
+
+These are not part of the current release; discuss and approve before implementing.
+
+1. **COGS-aware Profit & Loss:** Add material consumption/production tracking or a manual COGS entry flow, then include Cost of Goods Sold (501) in `profit_and_loss` and `financial_position` so profit reflects remaining inventory instead of the current limitation note.
+2. **Sales Breakdown Report:** If item/category-level sales data is introduced, add a sales-by-item report with CSV and print support.
+3. **Creditor Statement as a First-Class Report:** Expose the existing `creditor_statement` inside the Reports page with date filters, print, and CSV export.
+4. **Supplier Purchases Summary:** Add an aggregated purchases-by-supplier report alongside the existing `inventory_purchases` breakdown. 

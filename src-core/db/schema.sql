@@ -106,10 +106,32 @@ CREATE TABLE IF NOT EXISTS inventory_items (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
+CREATE TABLE IF NOT EXISTS cogs_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  entry_date TEXT NOT NULL,
+  total_cost INTEGER NOT NULL DEFAULT 0 CHECK (total_cost >= 0),
+  notes TEXT NOT NULL DEFAULT '',
+  is_voided INTEGER NOT NULL DEFAULT 0 CHECK (is_voided IN (0, 1)),
+  void_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS cogs_entry_lines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  cogs_entry_id INTEGER NOT NULL REFERENCES cogs_entries(id) ON DELETE RESTRICT,
+  inventory_item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
+  item_name TEXT NOT NULL,
+  quantity REAL NOT NULL CHECK (quantity > 0),
+  unit_cost INTEGER NOT NULL CHECK (unit_cost >= 0),
+  total_cost INTEGER NOT NULL CHECK (total_cost >= 0)
+);
+
 CREATE TABLE IF NOT EXISTS inventory_movements (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   inventory_item_id INTEGER NOT NULL REFERENCES inventory_items(id) ON DELETE RESTRICT,
   purchase_item_id INTEGER REFERENCES purchase_items(id) ON DELETE SET NULL,
+  cogs_entry_id INTEGER REFERENCES cogs_entries(id) ON DELETE RESTRICT,
   movement_type TEXT NOT NULL CHECK (movement_type IN ('purchase_in', 'consumption', 'adjustment')),
   quantity REAL NOT NULL,
   unit_cost INTEGER NOT NULL CHECK (unit_cost >= 0),
@@ -118,6 +140,7 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_inventory_movements_date ON inventory_movements(movement_date);
+CREATE INDEX IF NOT EXISTS idx_inventory_movements_cogs ON inventory_movements(cogs_entry_id);
 
 CREATE TABLE IF NOT EXISTS expenses (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

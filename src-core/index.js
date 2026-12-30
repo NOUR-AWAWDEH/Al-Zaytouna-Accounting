@@ -3,6 +3,7 @@ import { getCashBalance, getJournal, getRawBalance, getTrialBalance, verifyAllJo
 import { AppError } from './errors.js';
 import * as sales from './services/sales.js';
 import * as purchases from './services/purchases.js';
+import * as cogs from './services/cogs.js';
 import * as expenses from './services/expenses.js';
 import * as funding from './services/funding.js';
 import * as withdrawals from './services/withdrawals.js';
@@ -53,6 +54,9 @@ export function createSystem(dbPath) {
     voidPurchase: (id, reason) => purchases.voidPurchase(db, id, reason),
     listInventory: () => purchases.listInventory(db),
     purchasesSummary: (filters) => purchases.purchasesSummary(db, filters),
+    listCogsEntries: (filters) => cogs.listCogsEntries(db, filters),
+    createCogsEntry: (data) => cogs.createCogsEntry(db, data),
+    voidCogsEntry: (id, reason) => cogs.voidCogsEntry(db, id, reason),
 
     // Expenses
     listExpenses: (filters) => expenses.listExpenses(db, filters),
@@ -142,6 +146,9 @@ const COMMAND_MAP = Object.freeze({
   update_purchase: (sys, p) => sys.updatePurchase(p.id, p),
   void_purchase: (sys, p) => sys.voidPurchase(p.id, p.reason),
   list_inventory: (sys) => sys.listInventory(),
+  list_cogs_entries: (sys, p) => sys.listCogsEntries(p),
+  create_cogs_entry: (sys, p) => sys.createCogsEntry(p),
+  void_cogs_entry: (sys, p) => sys.voidCogsEntry(p.id, p.reason),
 
   list_expenses: (sys, p) => sys.listExpenses(p),
   create_expense: (sys, p) => sys.createExpense(p),

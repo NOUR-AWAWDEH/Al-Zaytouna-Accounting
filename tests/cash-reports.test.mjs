@@ -125,11 +125,11 @@ describe('11. Reports and Dashboard', () => {
     sys.createSale({ date: '2027-02-10', amount: 7000, payment_method: 'cash', notes: 'فبراير' });
   }
 
-  it('all 13 reports generate without error for preset year and custom and return Arabic structure', (t) => {
+  it('all 16 reports generate without error for preset year and custom and return Arabic structure', (t) => {
     const sys = makeSys(t);
     seedRichData(sys);
-    assert.equal(sys.REPORT_LIST.length, 13);
-    assert.equal(new Set(sys.REPORT_LIST.map((r) => r.key)).size, 13);
+    assert.equal(sys.REPORT_LIST.length, 16);
+    assert.equal(new Set(sys.REPORT_LIST.map((r) => r.key)).size, 16);
     for (const r of sys.REPORT_LIST) assertArabic(r.title_ar);
 
     const cases = [
@@ -138,7 +138,7 @@ describe('11. Reports and Dashboard', () => {
     ];
     for (const [options, expectedPeriod] of cases) {
       const all = sys.getAllReports(options);
-      assert.equal(all.length, 13);
+      assert.equal(all.length, 16);
       assert.deepEqual(sys.resolveDateRange(options), expectedPeriod);
       all.forEach((rep, i) => {
         assert.equal(rep.key, sys.REPORT_LIST[i].key);

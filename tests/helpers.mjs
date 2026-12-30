@@ -172,6 +172,7 @@ export function assertIntegrity(sys) {
 export const SNAPSHOT_TABLES = [
   'accounts', 'settings', 'journal_entries', 'journal_entry_lines',
   'sales', 'purchases', 'purchase_items', 'inventory_items', 'inventory_movements',
+  'cogs_entries', 'cogs_entry_lines',
   'expenses', 'funding', 'withdrawals', 'withdrawal_settlements',
   'liabilities', 'liability_payments', 'cash_sessions',
 ];

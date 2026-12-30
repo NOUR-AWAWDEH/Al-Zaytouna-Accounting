@@ -30,6 +30,11 @@ export function openDatabase(dbPath) {
     db.exec('PRAGMA journal_mode = WAL');
   }
   db.exec(SCHEMA_SQL);
+  // Safe additive migration for databases created before manual COGS entries existed.
+  const movementColumns = db.prepare('PRAGMA table_info(inventory_movements)').all().map((c) => c.name);
+  if (!movementColumns.includes('cogs_entry_id')) {
+    db.exec('ALTER TABLE inventory_movements ADD COLUMN cogs_entry_id INTEGER REFERENCES cogs_entries(id) ON DELETE RESTRICT');
+  }
 
   db.exec('BEGIN IMMEDIATE');
   try {

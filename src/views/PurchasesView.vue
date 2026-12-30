@@ -18,12 +18,15 @@ const activeTab = ref('history');
 
 const loadingList = ref(false);
 const loadingInventory = ref(false);
+const loadingCogs = ref(false);
 const saving = ref(false);
+const savingCogs = ref(false);
 const voiding = ref(false);
 const editingId = ref(null);
 
 const purchases = ref([]);
 const inventory = ref([]);
+const cogsEntries = ref([]);
 const summaryApi = ref(null);
 
 const form = ref(emptyForm());
@@ -42,6 +45,22 @@ function emptyForm() {
 
 const range = ref({ preset: 'month', ...resolvePresetRange('month') });
 const supplierFilter = ref('');
+
+function emptyCogsLine() {
+  return { inventory_item_id: '', quantity: '1' };
+}
+const cogsForm = ref({
+  date: defaultEntryDate(),
+  notes: '',
+  lines: [emptyCogsLine()],
+});
+const cogsLineCost = (line) => {
+  const inv = inventory.value.find((i) => Number(i.id) === Number(line.inventory_item_id));
+  const qty = Number(normalizeNumericString(line.quantity));
+  if (!inv || !Number.isFinite(qty) || qty <= 0) return 0;
+  return Math.min(Math.round(qty * Number(inv.average_cost)), Number(inv.total_value));
+};
+const cogsTotalCost = computed(() => cogsForm.value.lines.reduce((s, l) => s + cogsLineCost(l), 0));
 
 const lineTotalAgorots = (item) => {
   const qty = Number(normalizeNumericString(item.quantity));
@@ -91,6 +110,14 @@ const itemModalColumns = [
   { key: 'line_total', label: ar.fields.lineTotal, type: 'money', strong: true },
 ];
 
+const cogsColumns = [
+  { key: 'entry_date', label: ar.fields.date, type: 'date', width: '120px' },
+  { key: 'lines_summary', label: ar.fields.items },
+  { key: 'total_cost', label: ar.cogsView.totalCost, type: 'money', strong: true },
+  { key: 'notes', label: ar.fields.notes },
+  { key: 'actions', label: ar.fields.actions, align: 'center', width: '140px' },
+];
+
 async function loadPurchases() {
   loadingList.value = true;
   try {
@@ -119,8 +146,87 @@ async function loadInventory() {
   }
 }
 
+async function loadCogsEntries() {
+  loadingCogs.value = true;
+  try {
+    cogsEntries.value = await call('list_cogs_entries');
+  } catch (err) {
+    notifyError(err);
+  } finally {
+    loadingCogs.value = false;
+  }
+}
+
 async function refreshAll() {
-  await Promise.all([loadPurchases(), loadInventory()]);
+  await Promise.all([loadPurchases(), loadInventory(), loadCogsEntries()]);
+}
+
+function addCogsLine() {
+  cogsForm.value.lines.push(emptyCogsLine());
+}
+
+function removeCogsLine(index) {
+  if (cogsForm.value.lines.length <= 1) return;
+  cogsForm.value.lines.splice(index, 1);
+}
+
+async function submitCogs() {
+  if (!isDateValidForEntry(cogsForm.value.date)) {
+    notifyError(ar.messages.dateBeforeStart);
+    return;
+  }
+  const lines = [];
+  for (const line of cogsForm.value.lines) {
+    const inv = inventory.value.find((i) => Number(i.id) === Number(line.inventory_item_id));
+    if (!inv) {
+      notifyError(ar.cogsView.selectItem);
+      return;
+    }
+    const qty = Number(normalizeNumericString(line.quantity));
+    if (!Number.isFinite(qty) || qty <= 0) {
+      notifyError(ar.messages.quantityInvalid);
+      return;
+    }
+    lines.push({ inventory_item_id: Number(inv.id), quantity: qty });
+  }
+  savingCogs.value = true;
+  try {
+    await call('create_cogs_entry', {
+      date: cogsForm.value.date,
+      notes: cogsForm.value.notes.trim(),
+      items: lines,
+    });
+    notifySuccess(ar.cogsView.saved);
+    cogsForm.value = { date: defaultEntryDate(), notes: '', lines: [emptyCogsLine()] };
+    await refreshAll();
+  } catch (err) {
+    notifyError(err);
+  } finally {
+    savingCogs.value = false;
+  }
+}
+
+const voidCogsTarget = ref(null);
+async function confirmVoidCogs(reason) {
+  if (!voidCogsTarget.value) return;
+  voiding.value = true;
+  try {
+    await call('void_cogs_entry', { id: voidCogsTarget.value.id, reason });
+    notifySuccess(ar.cogsView.voided);
+    voidCogsTarget.value = null;
+    await refreshAll();
+  } catch (err) {
+    notifyError(err);
+  } finally {
+    voiding.value = false;
+  }
+}
+
+function cogsLinesPreview(row) {
+  const lines = row.lines || [];
+  if (!lines.length) return '—';
+  const first = `${lines[0].item_name} (${lines[0].quantity})`;
+  return lines.length > 1 ? `${first} + ${lines.length - 1} أصناف أخرى` : first;
 }
 
 function onRangeChange(next) {
@@ -376,11 +482,14 @@ onMounted(refreshAll);
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'summary' }" @click="activeTab = 'summary'">
             الملخصات حسب الصنف والمورد
           </button>
+          <button type="button" class="tab-btn" :class="{ active: activeTab === 'consumption' }" @click="activeTab = 'consumption'; loadCogsEntries()">
+            {{ ar.cogsView.tabConsumption }}
+          </button>
         </div>
         <button
           type="button"
           class="btn btn-sm btn-outline no-print"
-          @click="activeTab === 'inventory' ? loadInventory() : loadPurchases()"
+          @click="activeTab === 'inventory' ? loadInventory() : activeTab === 'consumption' ? loadCogsEntries() : loadPurchases()"
         >
           <Icon name="refresh" :size="15" />
           <span>{{ ar.buttons.refresh }}</span>
@@ -388,7 +497,7 @@ onMounted(refreshAll);
       </div>
 
       <div class="card-body card-body-flush">
-        <template v-if="activeTab !== 'inventory'">
+        <template v-if="activeTab !== 'inventory' && activeTab !== 'consumption'">
           <div class="padded-filters no-print">
             <DateFilters :model-value="range" @update:model-value="range = $event" @change="onRangeChange" />
             <div class="filters-inline" style="margin-top: 10px">
@@ -466,7 +575,7 @@ onMounted(refreshAll);
           <div class="padded-filters no-print">
             <div class="alert alert-info" style="margin-bottom: 0">
               <Icon name="info" :size="20" />
-              <p>يتتبّع المخزون في هذا الإصدار بناءً على المشتريات فقط؛ لا يتم خصم استهلاك المواد أو المنتجات المصنّعة تلقائياً من المخزون.</p>
+              <p>يُضاف المخزون من المشتريات، ويُخصم الاستهلاك يدوياً من تبويب «استهلاك المخزون (تكلفة البضاعة المباعة)» ليظهر في قائمة الدخل.</p>
             </div>
           </div>
           <DataTable
@@ -477,6 +586,111 @@ onMounted(refreshAll);
             :totals="{ total_value: sumBy(inventory, 'total_value') }"
             empty-text="لا توجد أصناف مسجّلة في المخزون بعد"
           />
+        </div>
+
+        <div v-else-if="activeTab === 'consumption'">
+          <form class="padded-filters no-print" @submit.prevent="submitCogs">
+            <h4 class="sub-card-title">{{ ar.cogsView.title }}</h4>
+            <p class="form-hint">{{ ar.cogsView.noteHint }}</p>
+            <div class="form-grid form-grid-4">
+              <div class="form-field">
+                <label for="cogs-date">{{ ar.cogsView.entryDate }} <span class="req">*</span></label>
+                <input id="cogs-date" v-model="cogsForm.date" type="date" dir="ltr" :min="startDate" required />
+              </div>
+              <div class="form-field">
+                <label for="cogs-notes">{{ ar.fields.notesOptional }}</label>
+                <input id="cogs-notes" v-model="cogsForm.notes" type="text" />
+              </div>
+            </div>
+            <div class="items-editor">
+              <div class="items-editor-header">
+                <strong>{{ ar.fields.items }} <span class="req">*</span></strong>
+                <button type="button" class="btn btn-sm btn-outline" @click="addCogsLine">
+                  <Icon name="plus" :size="15" />
+                  <span>{{ ar.cogsView.addLine }}</span>
+                </button>
+              </div>
+              <div class="items-table-wrap">
+                <table class="data-table items-table">
+                  <thead>
+                    <tr>
+                      <th style="width: 44px">#</th>
+                      <th>{{ ar.fields.itemName }}</th>
+                      <th style="width: 130px">{{ ar.cogsView.available }}</th>
+                      <th style="width: 150px">{{ ar.cogsView.consumedQuantity }}</th>
+                      <th style="width: 170px">{{ ar.cogsView.unitCost }}</th>
+                      <th style="width: 170px">{{ ar.cogsView.lineCost }}</th>
+                      <th style="width: 60px"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="(line, idx) in cogsForm.lines" :key="idx">
+                      <td class="num text-muted">{{ idx + 1 }}</td>
+                      <td>
+                        <select v-model="line.inventory_item_id" required>
+                          <option value="">{{ ar.cogsView.selectItem }}</option>
+                          <option v-for="inv in inventory" :key="inv.id" :value="String(inv.id)">
+                            {{ inv.name }}
+                          </option>
+                        </select>
+                      </td>
+                      <td class="num">
+                        {{ inventory.find((i) => Number(i.id) === Number(line.inventory_item_id))?.quantity ?? '—' }}
+                      </td>
+                      <td>
+                        <input v-model="line.quantity" type="text" inputmode="decimal" class="num" dir="ltr" placeholder="1" />
+                      </td>
+                      <td class="num" dir="ltr">
+                        {{ formatMoney(inventory.find((i) => Number(i.id) === Number(line.inventory_item_id))?.average_cost ?? 0) }}
+                      </td>
+                      <td class="num text-strong" dir="ltr">{{ formatMoney(cogsLineCost(line)) }}</td>
+                      <td>
+                        <button
+                          type="button"
+                          class="btn-icon btn-icon-danger"
+                          :disabled="cogsForm.lines.length <= 1"
+                          :title="ar.cogsView.removeLine"
+                          @click="removeCogsLine(idx)"
+                        >
+                          <Icon name="close" :size="16" />
+                        </button>
+                      </td>
+                    </tr>
+                  </tbody>
+                  <tfoot>
+                    <tr class="totals-row">
+                      <td colspan="5" style="text-align: left">{{ ar.cogsView.totalCost }}</td>
+                      <td colspan="2" class="num" dir="ltr">{{ formatMoney(cogsTotalCost) }}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" :disabled="savingCogs || !inventory.length">
+                <Icon name="check" :size="18" />
+                <span>{{ savingCogs ? ar.messages.loading : ar.cogsView.addEntry }}</span>
+              </button>
+            </div>
+          </form>
+
+          <h4 class="sub-card-title padded-filters">{{ ar.cogsView.entriesTitle }}</h4>
+          <DataTable
+            :columns="cogsColumns"
+            :rows="cogsEntries"
+            row-key="id"
+            :loading="loadingCogs"
+            :totals="{ total_cost: sumBy(cogsEntries, 'total_cost') }"
+            :empty-text="ar.cogsView.noEntries"
+          >
+            <template #cell-lines_summary="{ row }">{{ cogsLinesPreview(row) }}</template>
+            <template #cell-actions="{ row }">
+              <button type="button" class="btn btn-xs btn-danger-outline" @click="voidCogsTarget = row">
+                <Icon name="ban" :size="14" />
+                <span>{{ ar.buttons.void }}</span>
+              </button>
+            </template>
+          </DataTable>
         </div>
 
         <div v-else class="summary-two-col">
@@ -548,6 +762,15 @@ onMounted(refreshAll);
       :loading="voiding"
       @close="voidTarget = null"
       @confirm="confirmVoid"
+    />
+
+    <ReasonModal
+      :open="Boolean(voidCogsTarget)"
+      title="تأكيد إلغاء قيد الاستهلاك"
+      message="سيتم عكس قيد تكلفة البضاعة المباعة وإرجاع الكميات المستهلكة إلى المخزون. هل أنت متأكد؟"
+      :loading="voiding"
+      @close="voidCogsTarget = null"
+      @confirm="confirmVoidCogs"
     />
   </section>
 </template>

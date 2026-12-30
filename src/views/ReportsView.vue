@@ -14,7 +14,7 @@ import Icon from '../components/Icon.vue';
 const REPORT_GROUPS = [
   {
     label: 'المبيعات والمشتريات',
-    keys: ['daily_sales', 'monthly_sales', 'purchases', 'inventory_purchases'],
+    keys: ['daily_sales', 'monthly_sales', 'sales_breakdown', 'purchases', 'supplier_purchases', 'inventory_purchases'],
   },
   {
     label: 'المصروفات والسحوبات والتمويل',
@@ -22,7 +22,7 @@ const REPORT_GROUPS = [
   },
   {
     label: 'الالتزامات والنقدية',
-    keys: ['liabilities', 'cash_flow', 'cash_reconciliation'],
+    keys: ['liabilities', 'creditor_statement', 'cash_flow', 'cash_reconciliation'],
   },
   {
     label: 'القوائم المالية',
@@ -33,12 +33,15 @@ const REPORT_GROUPS = [
 const FALLBACK_LIST = [
   { key: 'daily_sales', title_ar: 'تقرير المبيعات اليومي' },
   { key: 'monthly_sales', title_ar: 'تقرير المبيعات الشهري' },
+  { key: 'sales_breakdown', title_ar: 'تفصيل المبيعات' },
   { key: 'purchases', title_ar: 'تقرير المشتريات' },
+  { key: 'supplier_purchases', title_ar: 'ملخص مشتريات الموردين' },
   { key: 'expenses', title_ar: 'تقرير المصروفات' },
   { key: 'owner_withdrawals', title_ar: 'تقرير سحوبات المالك' },
   { key: 'family_withdrawals', title_ar: 'تقرير سحوبات العائلة' },
   { key: 'funding', title_ar: 'تقرير التمويل والدعم' },
   { key: 'liabilities', title_ar: 'تقرير الالتزامات والديون' },
+  { key: 'creditor_statement', title_ar: 'كشف حساب دائن' },
   { key: 'cash_flow', title_ar: 'تقرير تدفق النقدية' },
   { key: 'cash_reconciliation', title_ar: 'تقرير التسوية النقدية' },
   { key: 'profit_and_loss', title_ar: 'قائمة الدخل والأرباح والخسائر' },
@@ -49,6 +52,8 @@ const FALLBACK_LIST = [
 const reportList = ref(FALLBACK_LIST);
 const selectedKey = ref('daily_sales');
 const range = ref({ preset: 'month', ...resolvePresetRange('month') });
+const creditors = ref([]);
+const selectedCreditor = ref('');
 
 const loading = ref(false);
 const report = ref(null);
@@ -118,7 +123,7 @@ async function loadReportList() {
     const list = await call('get_report_list');
     if (Array.isArray(list) && list.length) reportList.value = list;
   } catch {
-    // Use built-in 13 report titles fallback.
+    // Use built-in report titles fallback.
   }
 }
 
@@ -130,15 +135,19 @@ async function loadReport() {
   loading.value = true;
   reportError.value = '';
   try {
-    report.value = await call('get_report', {
-      key: selectedKey.value,
-      options: {
-        preset: range.value.preset,
-        from: range.value.from,
-        to: range.value.to,
-        range: { from: range.value.from, to: range.value.to },
-      },
-    });
+    const options = {
+      preset: range.value.preset,
+      from: range.value.from,
+      to: range.value.to,
+      range: { from: range.value.from, to: range.value.to },
+    };
+    if (selectedKey.value === 'creditor_statement') {
+      options.creditor_name = selectedCreditor.value;
+    }
+    report.value = await call('get_report', { key: selectedKey.value, options });
+    if (Array.isArray(report.value?.meta?.creditors)) {
+      creditors.value = report.value.meta.creditors;
+    }
   } catch (err) {
     report.value = null;
     reportError.value = err.message;
@@ -151,6 +160,11 @@ async function loadReport() {
 function selectReport(key) {
   if (selectedKey.value === key && report.value) return;
   selectedKey.value = key;
+  if (key !== 'creditor_statement') selectedCreditor.value = '';
+  loadReport();
+}
+
+function onCreditorChange() {
   loadReport();
 }
 
@@ -212,7 +226,16 @@ onMounted(async () => {
     <div class="card no-print">
       <div class="card-body">
         <div class="filters-between">
-          <DateFilters :model-value="range" @update:model-value="range = $event" @change="onRangeChange" />
+          <div class="filters-inline">
+            <DateFilters :model-value="range" @update:model-value="range = $event" @change="onRangeChange" />
+            <label v-if="selectedKey === 'creditor_statement'" class="inline-field">
+              <span>{{ ar.reports.selectCreditor }}:</span>
+              <select v-model="selectedCreditor" @change="onCreditorChange">
+                <option value="">{{ ar.reports.allCreditors }}</option>
+                <option v-for="name in creditors" :key="name" :value="name">{{ name }}</option>
+              </select>
+            </label>
+          </div>
           <div class="report-actions">
             <button type="button" class="btn btn-outline" :disabled="!report || loading" @click="exportCsv">
               <Icon name="download" :size="17" />

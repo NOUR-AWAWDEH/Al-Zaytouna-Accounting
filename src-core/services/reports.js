@@ -1,6 +1,7 @@
-
 import { getCashBalance, getTrialBalance } from '../accounting/journal.js';
+import { CODE } from '../db/accounts.js';
 import { dateRangeFilter, normalizeText } from './helpers.js';
+import { creditorStatement } from './liabilities.js';
 
 /** Resolves report date presets into {from, to} ISO dates. */
 export function resolveDateRange({ preset = 'today', from = null, to = null, today = new Date().toISOString().slice(0, 10) } = {}) {
@@ -29,12 +30,15 @@ export function resolveDateRange({ preset = 'today', from = null, to = null, tod
 export const REPORT_LIST = Object.freeze([
   { key: 'daily_sales', title_ar: 'تقرير المبيعات اليومي' },
   { key: 'monthly_sales', title_ar: 'تقرير المبيعات الشهري' },
+  { key: 'sales_breakdown', title_ar: 'تفصيل المبيعات' },
   { key: 'purchases', title_ar: 'تقرير المشتريات' },
+  { key: 'supplier_purchases', title_ar: 'ملخص مشتريات الموردين' },
   { key: 'expenses', title_ar: 'تقرير المصروفات' },
   { key: 'owner_withdrawals', title_ar: 'تقرير سحوبات المالك' },
   { key: 'family_withdrawals', title_ar: 'تقرير سحوبات العائلة' },
   { key: 'funding', title_ar: 'تقرير التمويل والدعم' },
   { key: 'liabilities', title_ar: 'تقرير الالتزامات والديون' },
+  { key: 'creditor_statement', title_ar: 'كشف حساب دائن' },
   { key: 'cash_flow', title_ar: 'تقرير تدفق النقدية' },
   { key: 'cash_reconciliation', title_ar: 'تقرير التسوية النقدية' },
   { key: 'profit_and_loss', title_ar: 'قائمة الدخل والأرباح والخسائر' },
@@ -94,6 +98,20 @@ export function generateReport(db, key, options = {}) {
         [{ key: 'date', label: 'الشهر' }, { key: 'count', label: 'عدد العمليات' }, COL.cash, COL.credit, COL.amount],
         rows, { amount: sum(rows, 'amount'), cash: sum(rows, 'cash'), credit: sum(rows, 'credit') });
     }
+    case 'sales_breakdown': {
+      const rows = db.prepare(`SELECT sale_date AS date,
+        CASE WHEN payment_method = 'cash' THEN 'نقداً' ELSE 'بالآجل' END AS type,
+        amount, notes
+        FROM sales WHERE is_voided = 0 ${salesRange.sql}
+        ORDER BY sale_date DESC, id DESC`).all(...salesRange.params);
+      const cash = db.prepare(`SELECT COALESCE(SUM(amount),0) AS s FROM sales WHERE is_voided=0 AND payment_method='cash' ${salesRange.sql}`).get(...salesRange.params).s;
+      const credit = db.prepare(`SELECT COALESCE(SUM(amount),0) AS s FROM sales WHERE is_voided=0 AND payment_method='credit' ${salesRange.sql}`).get(...salesRange.params).s;
+      return report('تفصيل المبيعات',
+        [COL.date, COL.type, COL.amount, COL.notes],
+        rows,
+        { amount: sum(rows, 'amount'), cash: Number(cash), credit: Number(credit), count: rows.length },
+        'يعرض هذا التقرير تفاصيل عمليات البيع المسجلة. عند إضافة تصنيف/أصناف للمبيعات مستقبلاً يمكن توسيعه لتقرير مبيعات حسب الصنف.');
+    }
     case 'purchases': {
       const rows = db.prepare(`SELECT purchase_date AS date, supplier AS party, total_amount AS amount,
         CASE WHEN payment_method = 'cash' THEN 'نقدي' ELSE 'بالآجل' END AS type, notes
@@ -101,6 +119,19 @@ export function generateReport(db, key, options = {}) {
       return report('تقرير المشتريات',
         [COL.date, COL.party, COL.type, COL.amount, COL.notes],
         rows, { amount: sum(rows, 'amount') });
+    }
+    case 'supplier_purchases': {
+      const rows = db.prepare(`SELECT COALESCE(NULLIF(TRIM(supplier), ''), 'مورد غير محدد') AS party,
+        COUNT(*) AS count,
+        COALESCE(SUM(CASE WHEN payment_method = 'cash' THEN total_amount ELSE 0 END), 0) AS cash,
+        COALESCE(SUM(CASE WHEN payment_method = 'credit' THEN total_amount ELSE 0 END), 0) AS credit,
+        COALESCE(SUM(total_amount), 0) AS amount
+        FROM purchases WHERE is_voided = 0 ${purchaseRange.sql}
+        GROUP BY COALESCE(NULLIF(TRIM(supplier), ''), 'مورد غير محدد')
+        ORDER BY amount DESC, party`).all(...purchaseRange.params);
+      return report('ملخص مشتريات الموردين',
+        [COL.party, { key: 'count', label: 'عدد الفواتير' }, COL.cash, COL.credit, COL.amount],
+        rows, { amount: sum(rows, 'amount'), cash: sum(rows, 'cash'), credit: sum(rows, 'credit') });
     }
     case 'expenses': {
       const rows = db.prepare(`SELECT expense_date AS date, category AS type, description AS description,
@@ -149,6 +180,68 @@ export function generateReport(db, key, options = {}) {
           { key: 'outstanding', label: 'المتبقي' }, { key: 'due_date', label: 'تاريخ الاستحقاق' }],
         rows, { amount: sum(rows, 'amount'), amount_paid: sum(rows, 'amount_paid'), outstanding: sum(rows, 'outstanding') });
     }
+    case 'creditor_statement': {
+      const creditorName = normalizeText(options.creditor_name ?? options.creditorName ?? options.creditor ?? '');
+      const creditors = db.prepare(`SELECT DISTINCT creditor_name FROM liabilities WHERE is_voided = 0 ORDER BY creditor_name`).all().map((r) => r.creditor_name);
+      if (!creditorName) {
+        const summaryRows = db.prepare(`SELECT creditor_name AS party,
+            COUNT(*) AS count,
+            COALESCE(SUM(original_amount),0) AS amount,
+            COALESCE(SUM(amount_paid),0) AS amount_paid,
+            COALESCE(SUM(remaining_balance),0) AS outstanding
+          FROM liabilities WHERE is_voided = 0 GROUP BY creditor_name ORDER BY outstanding DESC, party`).all();
+        const r = report('كشف حساب دائن',
+          [{ key: 'party', label: 'الدائن' }, { key: 'count', label: 'عدد الالتزامات' },
+            { key: 'amount', label: 'إجمالي الدين' }, { key: 'amount_paid', label: 'المدفوع' },
+            { key: 'outstanding', label: 'المتبقي' }],
+          summaryRows,
+          { amount: sum(summaryRows, 'amount'), amount_paid: sum(summaryRows, 'amount_paid'), outstanding: sum(summaryRows, 'outstanding') },
+          'اختر دائناً من حقل "الدائن" لعرض كشف حساب تفصيلي مع تصفية التاريخ والرصيد. يُعرض هنا ملخص جميع الدائنين.');
+        r.meta = { creditors };
+        return r;
+      }
+      const st = creditorStatement(db, creditorName);
+      const inRange = (date) => (!range.from || date >= range.from) && (!range.to || date <= range.to);
+      const beforeFrom = (date) => Boolean(range.from && date < range.from);
+      const openingBalance = st.liabilities.filter((l) => beforeFrom(l.debt_date))
+        .reduce((s, l) => s + Number(l.original_amount), 0)
+        - st.payments.filter((p) => beforeFrom(p.payment_date))
+          .reduce((s, p) => s + Number(p.amount), 0);
+      const activity = [
+        ...st.liabilities.filter((l) => inRange(l.debt_date)).map((l) => ({
+          date: l.debt_date,
+          type: 'التزام',
+          description: l.debt_type,
+          debit: Number(l.original_amount),
+          credit: 0,
+          notes: l.notes || '',
+        })),
+        ...st.payments.filter((p) => inRange(p.payment_date)).map((p) => ({
+          date: p.payment_date,
+          type: 'سداد',
+          description: p.payment_method === 'cash' ? 'دفعة نقدية' : 'دفعة بنكية',
+          debit: 0,
+          credit: Number(p.amount),
+          notes: p.notes || '',
+        })),
+      ].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+      let balance = openingBalance;
+      const rows = activity.map((row) => {
+        balance += row.debit - row.credit;
+        return { ...row, balance };
+      });
+      const periodDebit = sum(rows, 'debit');
+      const periodCredit = sum(rows, 'credit');
+      const closingBalance = openingBalance + periodDebit - periodCredit;
+      const r = report(`كشف حساب دائن - ${creditorName}`,
+        [COL.date, COL.type, COL.description, { key: 'debit', label: 'مدين (التزام)' },
+          { key: 'credit', label: 'دائن (سداد)' }, { key: 'balance', label: 'الرصيد المتبقي' }, COL.notes],
+        rows,
+        { opening_balance: openingBalance, period_debit: periodDebit, period_credit: periodCredit, closing_balance: closingBalance },
+        'يُحتسب الرصيد الافتتاحي من الحركات السابقة للفترة، ثم تُعرض الالتزامات ودفعات السداد ضمن الفترة المحددة مع الرصيد المتحرك. يمكن طباعته أو تصديره إلى CSV.');
+      r.meta = { creditor_name: creditorName, creditors };
+      return r;
+    }
     case 'cash_flow': {
       const rows = db.prepare(`SELECT entry_date AS date, reference_type AS type, description,
         CASE WHEN direction = 'in' THEN amount ELSE 0 END AS cash_in,
@@ -182,20 +275,30 @@ export function generateReport(db, key, options = {}) {
       const revenue = tb.filter((a) => a.type === 'revenue').map((a) => ({
         code: a.code, description: a.name_ar, amount: -a.balance,
       }));
-      const expenses = tb.filter((a) => a.type === 'expense').map((a) => ({
+      const expenseRows = tb.filter((a) => a.type === 'expense').map((a) => ({
         code: a.code, description: a.name_ar, amount: a.balance,
       })).filter((a) => a.amount !== 0);
+      const cogs = Number(tb.find((a) => a.code === CODE.COGS)?.balance ?? 0);
+      const operatingExpenses = expenseRows.filter((e) => e.code !== CODE.COGS);
       const totalRevenue = sum(revenue, 'amount');
-      const totalExpenses = sum(expenses, 'amount');
+      const totalExpenses = sum(expenseRows, 'amount');
+      const grossProfit = totalRevenue - cogs;
+      const net = totalRevenue - totalExpenses;
       const rows = [
         ...revenue.map((r) => ({ section: 'إيرادات', ...r })),
-        ...expenses.map((e) => ({ section: 'مصروفات', ...e })),
-        { section: 'النتيجة', code: '', description: 'صافي الربح / (الخسارة) قبل تكلفة البضاعة المباعة', amount: totalRevenue - totalExpenses },
+        ...(cogs !== 0 ? [{ section: 'تكلفة البضاعة المباعة', code: CODE.COGS, description: 'تكلفة البضاعة المباعة', amount: cogs }] : []),
+        { section: 'مجمل الربح', code: '', description: 'مجمل الربح (الإيرادات - تكلفة البضاعة المباعة)', amount: grossProfit },
+        ...operatingExpenses.map((e) => ({ section: 'مصروفات تشغيلية', ...e })),
+        { section: 'النتيجة', code: '', description: 'صافي الربح / (الخسارة)', amount: net },
       ];
+      const cogsNote = cogs === 0
+        ? 'تنبيه: لا توجد قيود على حساب تكلفة البضاعة المباعة (501) حتى تاريخ التقرير. سجّل استهلاك المخزون من صفحة المشتريات ليُخصم من المخزون ويظهر في مجمل الربح.'
+        : 'تُحتسب تكلفة البضاعة المباعة من القيود المسجلة على حساب 501 حتى تاريخ التقرير، ويُخصم الاستهلاك من رصيد المخزون.';
       return report('قائمة الدخل والأرباح والخسائر',
         [{ key: 'section', label: 'البند' }, { key: 'code', label: 'رقم الحساب' }, COL.description, COL.amount],
-        rows, { revenue: totalRevenue, expenses: totalExpenses, net: totalRevenue - totalExpenses },
-        'تنبيه محاسبي: الإصدار الأول يعتمد المشتريات للمخزون دون تتبع الاستهلاك والإنتاج، لذا تكلفة البضاعة المباعة (501) لا تُحتسب تلقائياً؛ قد لا تعكس النتيجة ربحاً حقيقياً حتى إدخال تكلفة المبيعات أو تتبع الاستهلاك.');
+        rows,
+        { revenue: totalRevenue, cogs, gross_profit: grossProfit, expenses: totalExpenses, net },
+        cogsNote);
     }
     case 'financial_position': {
       const tb = getTrialBalance(db, range.to);
@@ -219,6 +322,7 @@ export function generateReport(db, key, options = {}) {
           assets: totalAssets,
           liabilities: totalLiabilities,
           equity: totalEquity,
+          cogs: Number(tb.find((a) => a.code === CODE.COGS)?.balance ?? 0),
           net_income: netIncome,
           equation_balanced: totalAssets === totalLiabilities + totalEquity + netIncome,
           cash: getCashBalance(db, range.to),
@@ -235,10 +339,12 @@ export function generateReport(db, key, options = {}) {
         JOIN purchases p ON p.id = pi.purchase_id
         WHERE p.is_voided = 0 ${purchaseRange.sql}
         GROUP BY pi.item_name ORDER BY amount DESC`).all(...purchaseRange.params);
+      const cogs = db.prepare(`SELECT COALESCE(SUM(total_cost),0) AS amount FROM inventory_movements
+        WHERE movement_type IN ('consumption','adjustment') ${dateRangeFilter('movement_date', range).sql}`).get(...dateRangeFilter('movement_date', range).params).amount;
       return report('تقرير المخزون والمشتريات',
         [COL.party, { key: 'quantity', label: 'الكمية' }, { key: 'average_cost', label: 'متوسط التكلفة' }, COL.amount],
-        rows, { amount: sum(rows, 'amount'), purchased_during_period: byItem },
-        'الإصدار الأول يتتبع المخزون بناءً على المشتريات فقط دون تتبع استهلاك المواد أو المنتجات المباعة.');
+        rows, { amount: sum(rows, 'amount'), cogs: Number(cogs), purchased_during_period: byItem },
+        'يعرض المخزون القائم بتكلفة الشراء المتوسطة. يتم خصم الاستهلاك/تكلفة المبيعات عند تسجيله.');
     }
     default:
       throw new Error('UNKNOWN_REPORT');
