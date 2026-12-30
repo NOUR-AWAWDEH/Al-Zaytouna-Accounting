@@ -20,6 +20,7 @@ Read `projectTasks.md` completely before starting any development and follow all
 - **Target Environment:** Windows Desktop, standalone application
 - **Operation:** Fully offline — no external server, no cloud services, no internet access during normal operation, no browser required
 - **Data Persistence:** Real local SQLite database on the computer; data must persist after closing or restarting
+- **Backup:** Manual backup/restore (user-chosen destination) **plus** one scheduled daily automatic backup at 13:00 to `C:\Backup`, keeping the last 30 days of automatic backups only; manual backups are never deleted automatically; no cloud backups (approved 2026-12-30 — see "Scheduled Daily Automatic Backup" below and `projectTasks.md`)
 - **Approved Stack:** Vue.js 3 + Vite + JavaScript, Tauri for Windows packaging, SQLite with SQL
 - **Architecture:** Separate the frontend, accounting logic, and database access layer; one unified source of truth for all financial data
 
@@ -89,7 +90,41 @@ The entire user interface must be in Arabic.
 7. Dashboard figures and reports must always be calculated from the same underlying SQLite database.
 8. Purchases-based inventory only: purchases increase inventory, and remaining inventory must be accounted for when computing Cost of Goods Sold and profit. First release does not track individual material consumption or production — clearly communicate the resulting limits on profit accuracy.
 9. Classify transactions by accounting nature: loans and repayable funding are liabilities (never sales revenue or profit); non-repayable support is not a loan; owner and family withdrawals are drawings/distributions, not operating expenses; recoverable advances to family members are Accounts Receivable.
-10. Backup and restore must be manual only (create backup, choose destination, restore with integrity validation) — no cloud or automatic backups.
+10. Backup and restore: manual create/restore (create backup, choose destination, validate database integrity before restoring) **plus** one scheduled daily automatic backup at 13:00 to `C:\Backup` — see "Scheduled Daily Automatic Backup" below. No cloud backups. This supersedes the earlier "manual only, no automatic backups" decision in `projectTasks.md` Sections 8 and 10.
+
+### Deferred Report Enhancements (From `projectTasks.md`)
+
+The following were listed in `projectTasks.md` as not part of the current release, to be discussed and approved before implementing. Check `projectTasks.md` for their current status before starting any of this work:
+
+1. **COGS-aware Profit & Loss:** Add material consumption/production tracking or a manual COGS entry flow, then include Cost of Goods Sold (501) in `profit_and_loss` and `financial_position` so profit reflects remaining inventory instead of the current limitation note.
+2. **Sales Breakdown Report:** If item/category-level sales data is introduced, add a sales-by-item report with CSV and print support.
+3. **Creditor Statement as a First-Class Report:** Expose the existing `creditor_statement` inside the Reports page with date filters, print, and CSV export.
+4. **Supplier Purchases Summary:** Add an aggregated purchases-by-supplier report alongside the existing `inventory_purchases` breakdown.
+
+### Scheduled Daily Automatic Backup (Approved 2026-12-30)
+
+Mirror of the "New Task: Scheduled Daily Automatic Backup" at the end of `projectTasks.md`, which is the authoritative text. Goal: automatically save a consistent copy of the live SQLite database every day at 13:00 into `C:\Backup` (create the folder if it does not exist), in addition to the existing manual backup. Fully offline and local: no cloud backups, no network access.
+
+Approved decisions:
+
+- Schedule: daily at 13:00.
+- Destination: `C:\Backup\`.
+- Retention: keep the last 30 days of automatic backups; manual backups are never deleted automatically.
+- Trigger: Windows Task Scheduler (even if the application is closed), plus an in-app catch-up on startup if the scheduled backup was missed.
+
+Requirements:
+
+1. Reuse the existing backup engine — `create_backup` / `createBackup()` (`VACUUM INTO`) in `src-core/services/backup.js`, exposed in `src-core/index.js`. Do not duplicate backup logic in Rust, Vue, or the scheduler script; the scheduled job runs `node src-core/auto-backup.mjs`, which invokes the core `run_scheduled_backup` command built on `createBackup()`.
+2. Automatic backup files use the distinct pattern `zaytouna-backup-auto-YYYY-MM-DD-HHMMSS.sqlite`. Never overwrite an existing backup file or the live database file.
+3. Validate every automatic backup after creation with the existing validation (`validate_backup`: `integrity_check` must be `ok`, required tables must exist, all journal entries balanced). Count the backup as successful only if validation passes; on failure, delete the partial file and record an Arabic error/status.
+4. Register a Windows Task Scheduler job that runs the backup daily at 13:00 (when the user is signed in) even if the application is closed. The Settings toggle enables/disables automatic backup by registering/removing this job with fixed arguments (no shell injection). If registration fails, show an Arabic error in Settings; manual backup must keep working.
+5. Catch-up: on application startup, if 13:00 has passed and no valid automatic backup exists for today, create one. Repeated launches on the same day create at most one automatic backup for that day's scheduled slot.
+6. Retention pruning: after a successful validated automatic backup, delete only files matching `zaytouna-backup-auto-*.sqlite` in `C:\Backup` older than 30 days. Never delete manual backups, the live database, or unrelated files.
+7. Settings UI (Arabic, RTL): enable/disable automatic backup, show the folder (`C:\Backup`), the scheduled time (13:00), and the result of the last automatic backup (date/time, file path, success or Arabic error message). Manual Create Backup / Restore behavior is unchanged.
+8. Persist the automatic-backup settings and last status in the SQLite `settings` table (enabled flag, scheduled time, folder, last automatic backup time/path/status). Do not use LocalStorage. Operation remains fully offline.
+9. Failure handling: folder-creation, disk, permission, or database errors must not crash the application or corrupt the live database. Record the Arabic error and surface it the next time Settings is opened (or as an app notification).
+
+Acceptance tests are listed in `projectTasks.md` under this task (scheduled-job smoke test, PC-on/app-closed run, missed-day catch-up exactly once, 30-day pruning that only deletes old automatic files, validation-failure handling, disable removes the job while manual backup/restore still work). Existing manual backup/restore flows and `npm test` must still pass; automated tests for the automatic filename pattern, the catch-up decision, and retention pruning belong in the core layer, independent of the UI.
 
 ### Immediate Task (Before Any Coding)
 
