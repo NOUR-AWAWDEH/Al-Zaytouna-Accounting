@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <path id="leaf" d="M0 0 Q 21 -17 46 0 Q 21 17 0 0 Z"/>
+    <linearGradient id="stone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f0dfbd"/>
+      <stop offset="1" stop-color="#dec08f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.72" r="0.6">
+      <stop offset="0" stop-color="#c66a26"/>
+      <stop offset="1" stop-color="#33200f"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="512" height="512" fill="#fdf6e7"/>
+
+  <!-- ======== OLIVE TREE ======== -->
+  <!-- tapered trunk -->
+  <path d="M139 420 C143 362 147 322 152 286 L170 286 C175 322 179 362 183 420 Z" fill="#42512e"/>
+  <!-- limbs end inside the leaf clusters -->
+  <g fill="none" stroke="#42512e" stroke-linecap="round">
+    <path d="M161 300 C160 252 164 204 173 163" stroke-width="17"/>
+    <path d="M158 288 C136 252 112 226 88 206" stroke-width="15"/>
+    <path d="M164 282 C192 254 214 230 230 210" stroke-width="14"/>
+    <path d="M158 310 C132 296 110 287 88 282" stroke-width="11"/>
+    <path d="M166 304 C188 292 206 281 222 271" stroke-width="10"/>
+  </g>
+
+  <!-- leaf clusters at limb tips -->
+  <g fill="#4d5f36">
+    <!-- top -->
+    <use href="#leaf" transform="translate(173 162) rotate(-93) scale(1.18)"/>
+    <use href="#leaf" transform="translate(172 162) rotate(-115) scale(1.15)"/>
+    <use href="#leaf" transform="translate(174 160) rotate(-72) scale(1.2)"/>
+    <use href="#leaf" transform="translate(176 164) rotate(-30) scale(1.05)"/>
+    <!-- left-up -->
+    <use href="#leaf" transform="translate(84 204) rotate(-170) scale(1.1)"/>
+    <use href="#leaf" transform="translate(84 202) rotate(-124) scale(1.15)"/>
+    <use href="#leaf" transform="translate(88 206) rotate(-84) scale(1.0)"/>
+    <!-- right-up -->
+    <use href="#leaf" transform="translate(232 206) rotate(-80) scale(1.1)"/>
+    <use href="#leaf" transform="translate(234 204) rotate(-34) scale(1.15)"/>
+    <use href="#leaf" transform="translate(236 210) rotate(6) scale(1.0)"/>
+    <!-- left -->
+    <use href="#leaf" transform="translate(84 282) rotate(178) scale(1.05)"/>
+    <use href="#leaf" transform="translate(86 278) rotate(-155) scale(0.95)"/>
+    <use href="#leaf" transform="translate(86 286) rotate(140) scale(0.9)"/>
+    <!-- right -->
+    <use href="#leaf" transform="translate(222 268) rotate(-62) scale(0.9)"/>
+    <use href="#leaf" transform="translate(224 270) rotate(-26) scale(0.95)"/>
+    <use href="#leaf" transform="translate(226 274) rotate(24) scale(0.9)"/>
+  </g>
+  <!-- leaves along the limbs -->
+  <g fill="#5f7245">
+    <use href="#leaf" transform="translate(166 216) rotate(-118) scale(0.85)"/>
+    <use href="#leaf" transform="translate(122 240) rotate(-148) scale(0.95)"/>
+    <use href="#leaf" transform="translate(100 218) rotate(-112) scale(0.9)"/>
+    <use href="#leaf" transform="translate(200 240) rotate(-52) scale(0.9)"/>
+    <use href="#leaf" transform="translate(118 293) rotate(-172) scale(0.85)"/>
+    <use href="#leaf" transform="translate(196 287) rotate(-18) scale(0.8)"/>
+  </g>
+  <!-- olives tucked under limbs -->
+  <g fill="#55663c">
+    <ellipse cx="108" cy="252" rx="10" ry="14" transform="rotate(16 108 252)"/>
+    <ellipse cx="204" cy="258" rx="10" ry="14" transform="rotate(-18 204 258)"/>
+    <ellipse cx="122" cy="310" rx="9" ry="13" transform="rotate(24 122 310)"/>
+  </g>
+
+  <!-- ======== STONE OVEN ======== -->
+  <path d="M255 420 L255 310 A110 110 0 0 1 475 310 L475 420 Z"
+        fill="url(#stone)" stroke="#3d2f1c" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M297 420 L297 310 A68 68 0 0 1 433 310 L433 420 Z" fill="url(#glow)"/>
+  <!-- radial stone joints: inset from the dark outline, ending at the mouth -->
+  <g stroke="#96754a" stroke-width="6" stroke-linecap="round">
+    <path d="M267 278 L301 290"/>
+    <path d="M288 241 L315 266"/>
+    <path d="M323 216 L338 249"/>
+    <path d="M365 207 L365 243"/>
+    <path d="M407 216 L392 249"/>
+    <path d="M442 241 L415 266"/>
+    <path d="M463 278 L429 290"/>
+    <path d="M266 358 L292 358"/>
+    <path d="M266 392 L292 392"/>
+    <path d="M438 358 L464 358"/>
+    <path d="M438 392 L464 392"/>
+  </g>
+  <!-- flames -->
+  <path d="M332 402 C326 374 336 354 348 334 C350 352 354 362 358 370 C364 352 360 336 370 320 C382 338 388 356 384 374 C392 362 394 352 397 342 C404 362 402 384 394 402 Z" fill="#e08a35"/>
+  <path d="M352 402 C350 384 356 370 363 358 C367 372 371 380 373 388 C379 374 377 364 382 354 C388 370 388 388 382 402 Z" fill="#f6c05e"/>
+  <!-- breads -->
+  <g fill="#f3ddae" stroke="#9a743e" stroke-width="5">
+    <ellipse cx="333" cy="402" rx="31" ry="14" transform="rotate(-8 333 402)"/>
+    <ellipse cx="367" cy="408" rx="34" ry="15"/>
+    <ellipse cx="401" cy="402" rx="31" ry="14" transform="rotate(8 401 402)"/>
+  </g>
+  <g fill="#b98d4f">
+    <circle cx="325" cy="399" r="3"/><circle cx="339" cy="403" r="3"/>
+    <circle cx="358" cy="406" r="3"/><circle cx="375" cy="408" r="3"/>
+    <circle cx="394" cy="399" r="3"/><circle cx="408" cy="403" r="3"/>
+  </g>
+
+  <!-- ground line -->
+  <rect x="48" y="420" width="432" height="12" rx="6" fill="#3d2f1c"/>
+</svg>
