@@ -88,6 +88,20 @@ async function revokeSessions(user) {
   }
 }
 
+async function clearAudit() {
+  if (!window.confirm(ar.auth.auditClearConfirm)) return;
+  loading.value = true;
+  try {
+    const result = await call('clear_auth_audit', {});
+    auditRows.value = [];
+    notifySuccess(`${ar.auth.auditCleared}${result?.deleted ? ` (${result.deleted})` : ''}`);
+  } catch (error) {
+    notifyError(error);
+  } finally {
+    loading.value = false;
+  }
+}
+
 function formatLastLogin(timestamp) {
   if (!timestamp) return ar.auth.neverLoggedIn;
   const date = new Date(timestamp);
@@ -211,6 +225,14 @@ onMounted(loadUsers);
           <Icon name="shield" :size="20" />
           <span>{{ ar.auth.auditTitle }}</span>
         </h3>
+        <button
+          type="button"
+          class="btn btn-sm btn-outline"
+          :disabled="loading || auditRows.length === 0"
+          @click="clearAudit"
+        >
+          {{ ar.auth.auditClear }}
+        </button>
       </div>
       <div v-if="!auditRows.length" class="empty-state"><p>{{ ar.messages.emptyTable }}</p></div>
       <div v-else class="table-wrap">

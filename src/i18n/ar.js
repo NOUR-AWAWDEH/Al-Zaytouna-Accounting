@@ -405,6 +405,9 @@ export const ar = {
     passwordChangeFailed: 'تعذّر تغيير كلمة المرور',
     passwordChangeAction: 'تغيير كلمة المرور',
     auditTitle: 'سجل الأمان',
+    auditClear: 'مسح السجل',
+    auditClearConfirm: 'سيتم حذف جميع سجلات الأمان الحالية. لا يمكن التراجع عن ذلك. هل تريد المتابعة؟',
+    auditCleared: 'تم مسح سجل الأمان',
     genericAuditEvent: 'عملية أمنية',
     auditEventLabels: {
       initial_owner_created: 'إنشاء حساب المالك الأول',

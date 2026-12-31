@@ -15,7 +15,8 @@ const OWNER_ONLY = new Set([
   'create_backup', 'validate_backup', 'restore_backup', 'run_scheduled_backup',
   'set_auto_backup_enabled', 'get_auto_backup_status',
   'list_process_log', 'get_process_log', 'clear_process_log',
-  'list_users', 'create_user', 'update_user', 'revoke_user_sessions', 'list_auth_audit',
+  'list_users', 'create_user', 'update_user', 'revoke_user_sessions',
+  'list_auth_audit', 'clear_auth_audit',
 ]);
 
 const READ_ONLY = new Set([

@@ -306,6 +306,13 @@ export function invalidateAllSessions(db) {
   });
 }
 
+export function clearAuthAudit(db) {
+  return withTransaction(db, () => {
+    const info = db.prepare('DELETE FROM auth_audit_log').run();
+    return { deleted: Number(info.changes ?? 0) };
+  });
+}
+
 export function listAuthAudit(db, { limit = 200, event_type = null } = {}) {
   const safeLimit = Math.min(1000, Math.max(1, Number.isInteger(Number(limit)) ? Number(limit) : 200));
   if (event_type) {

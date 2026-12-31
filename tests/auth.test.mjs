@@ -215,4 +215,28 @@ describe('Local authentication and role authorization', () => {
     assert.equal(command(dbPath, 'get_settings', {}, newLogin.data.access_token).error.code, 'AUTH_REQUIRED');
     assert.equal(command(dbPath, 'auth_refresh', { refresh_token: newLogin.data.refresh_token }).ok, false);
   });
+
+  it('lets only the owner clear the security audit log', (t) => {
+    const ctx = makeTempContext(t);
+    const dbPath = ctx.path('auth-clear-audit.sqlite');
+    const owner = setupOwner(dbPath);
+    const accountant = command(dbPath, 'create_user', {
+      username: 'accountant-clear',
+      display_name: 'محاسب',
+      password: 'another-strong-password-123',
+      role: 'accountant',
+    }, owner.access_token);
+    assert.equal(accountant.ok, true);
+    const accountantSession = command(dbPath, 'auth_login', {
+      username: 'accountant-clear',
+      password: 'another-strong-password-123',
+    });
+    assert.equal(command(dbPath, 'clear_auth_audit', {}, accountantSession.data.access_token).error.code, 'PERMISSION_DENIED');
+    const before = command(dbPath, 'list_auth_audit', { limit: 100 }, owner.access_token);
+    assert.ok(before.data.length > 0);
+    const cleared = command(dbPath, 'clear_auth_audit', {}, owner.access_token);
+    assert.equal(cleared.ok, true, cleared.error?.message_ar);
+    assert.equal(cleared.data.deleted, before.data.length);
+    assert.equal(command(dbPath, 'list_auth_audit', { limit: 100 }, owner.access_token).data.length, 0);
+  });
 });

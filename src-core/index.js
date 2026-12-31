@@ -154,6 +154,7 @@ export function createSystem(dbPath) {
     changePassword: (userId, data) => auth.changePassword(db, userId, data),
     revokeUserSessions: (userId, actorId) => auth.revokeUserSessions(db, userId, actorId),
     listAuthAudit: (filters) => auth.listAuthAudit(db, filters),
+    clearAuthAudit: () => auth.clearAuthAudit(db),
     invalidateAllSessions: () => auth.invalidateAllSessions(db),
   };
 
@@ -250,11 +251,13 @@ const COMMAND_MAP = Object.freeze({
   change_password: (sys, p, user) => sys.changePassword(user.id, p),
   revoke_user_sessions: (sys, p, user) => sys.revokeUserSessions(p.user_id, user.id),
   list_auth_audit: (sys, p) => sys.listAuthAudit(p),
+  clear_auth_audit: (sys) => sys.clearAuthAudit(),
 });
 
 // Commands that are useful as operational audit events even when they succeed.
 const AUDIT_SUCCESS_COMMANDS = new Set([
   'create_backup', 'restore_backup', 'run_scheduled_backup', 'set_auto_backup_enabled', 'clear_process_log',
+  'clear_auth_audit',
 ]);
 const SCHEDULED_BACKUP_INVOCATION = Symbol('scheduled-backup-invocation');
 
