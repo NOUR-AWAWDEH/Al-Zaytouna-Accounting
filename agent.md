@@ -141,19 +141,20 @@ After the architecture is approved, begin implementing Phase 1.
 
 ---
 
-### Local JWT Authentication & Role-Based Authorization (Planned Task)
+### Local JWT Authentication & Role-Based Authorization
 
-`projectTasks.md` contains the authoritative task proposal for local multi-user JWT authentication. Multi-user roles are the selected direction; confirm proposed security defaults and resolve open implementation decisions there before coding. Follow its role matrix, Arabic RTL requirements, token/session rules, database migrations, and test plan.
+`projectTasks.md` contains the authoritative specification for local multi-user JWT authentication. This feature is implemented in the desktop app; maintain the role matrix, Arabic RTL requirements, token/session rules, safe database migrations, and tests there.
 
 Key constraints for the next agent:
 
 - This is an offline Windows desktop application, not a hosted login/API. Do not add a network identity provider or external service.
 - The selected roles are `المالك`, `المحاسب`, and `مستخدم للقراءة`; enforce permissions in `src-core` for every command. Frontend guards only improve usability.
-- The proposed first-run flow creates an initial owner without default credentials. Passwords must be salted and strongly hashed. The proposed defaults are 15-minute access JWTs and 30-day refresh tokens stored only as hashes, rotated on refresh and revoked on logout; confirm these values before implementation.
-- The proposed lockout is 15 minutes after 5 consecutive failed attempts; confirm the threshold and duration before implementation. Use Arabic, non-enumerating errors.
+- First run creates an initial owner without default credentials. Passwords are salted and strongly hashed. Access JWTs last 15 minutes; refresh tokens last 30 days, are stored only as hashes, rotate on refresh, and are revoked on logout.
+- Login locks for 15 minutes after 5 consecutive failed attempts. Use Arabic, non-enumerating errors.
 - Never store credentials in LocalStorage, plaintext SQLite fields, logs, or audit metadata. Keep access tokens in memory and use Windows-protected storage for persistent secrets; do not hardcode a signing key.
 - Add a dedicated `auth_audit_log`; keep it separate from `process_log` and financial reporting. Never log passwords, tokens, or raw request payloads.
 - Preserve the local-desktop threat boundary: JWT authorization does not encrypt SQLite or defend against direct database/file access or a Windows administrator. Do not claim otherwise.
-- Preserve automatic scheduled backups without an interactive login only through a narrowly scoped, non-forgeable system invocation. Never add a generic auth bypass or trust a client-provided “system” flag.
-- Resolve the three open implementation decisions in `projectTasks.md` before implementing the affected phases. Do not silently weaken storage or authorization if a decision is unresolved.
-- Migrate existing databases safely, invalidate sessions after backup restore, run the new auth tests and the complete existing `npm test` suite, and report files/results at each verified phase. Do not begin implementation until the user approves the architecture and the open decisions are resolved.
+- Windows desktop uses DPAPI for the signing key and persisted refresh token. The dev bridge is memory-only and its ephemeral key changes on restart.
+- Preserve scheduled backups without interactive login only through the dedicated `executeScheduledBackup` command path. Never add a generic auth bypass or trust a client-provided “system” flag; document that the same Windows user can execute the local script.
+- Keep desktop secret/session stores behind replaceable interfaces. Web hosting and shared-data synchronization are separate future tasks requiring a trusted backend and central data architecture.
+- Migrate existing databases safely, invalidate sessions after backup restore, run the auth tests and complete `npm test` suite, and report files/results for future changes. Windows-native DPAPI code must be validated in a Windows Tauri build before release.

@@ -12,21 +12,23 @@ export const ROLE_LABELS = Object.freeze({
 
 const OWNER_ONLY = new Set([
   'get_settings', 'update_settings', 'add_subaccount',
-  'create_backup', 'validate_backup', 'restore_backup', 'set_auto_backup_enabled', 'get_auto_backup_status',
+  'create_backup', 'validate_backup', 'restore_backup', 'run_scheduled_backup',
+  'set_auto_backup_enabled', 'get_auto_backup_status',
   'list_process_log', 'get_process_log', 'clear_process_log',
   'list_users', 'create_user', 'update_user', 'revoke_user_sessions', 'list_auth_audit',
 ]);
 
 const READ_ONLY = new Set([
-  'get_dashboard', 'get_accounts', 'get_trial_balance',
+  'health', 'get_dashboard', 'get_accounts', 'get_trial_balance',
   'get_report_list', 'get_report', 'get_all_reports',
 ]);
 
 const ACCOUNTANT_READ = new Set([
   'get_cash_balance', 'get_journal', 'creditor_statement',
   'list_sales', 'sales_summary',
-  'list_purchases', 'list_inventory', 'list_cogs_entries', 'list_wastage_entries', 'wastage_summary',
-  'list_expenses', 'list_funding', 'list_withdrawals', 'list_liabilities', 'list_liability_payments',
+  'list_purchases', 'purchases_summary', 'list_inventory', 'list_cogs_entries', 'list_wastage_entries', 'wastage_summary',
+  'list_expenses', 'expenses_summary', 'list_funding', 'funding_summary',
+  'list_withdrawals', 'withdrawals_summary', 'list_liabilities', 'list_liability_payments', 'liabilities_summary',
   'get_cash_preview', 'list_cash_sessions', 'list_cash_movements', 'get_cash_status',
 ]);
 
@@ -39,6 +41,14 @@ const ACCOUNTANT_WRITE = new Set([
   'create_withdrawal', 'update_withdrawal', 'void_withdrawal', 'settle_withdrawal',
   'create_liability', 'update_liability', 'void_liability', 'record_liability_payment', 'void_liability_payment',
   'close_cash_session',
+]);
+
+const KNOWN_PROTECTED_COMMANDS = new Set([
+  ...OWNER_ONLY,
+  ...READ_ONLY,
+  ...ACCOUNTANT_READ,
+  ...ACCOUNTANT_WRITE,
+  'change_password',
 ]);
 
 const AUTH_COMMANDS = new Set([
@@ -54,10 +64,10 @@ export const commandPermissionGroups = Object.freeze({
 });
 
 export function roleCanRun(role, command) {
+  if (!KNOWN_PROTECTED_COMMANDS.has(command)) return false;
   if (role === ROLE.OWNER) return true;
   if (OWNER_ONLY.has(command) || AUTH_COMMANDS.has(command)) return false;
   if (command === 'change_password') return [ROLE.ACCOUNTANT, ROLE.READ_ONLY].includes(role);
-  if (command === 'run_scheduled_backup') return true;
   if (role === ROLE.READ_ONLY) return READ_ONLY.has(command);
   if (role === ROLE.ACCOUNTANT) {
     return READ_ONLY.has(command) || ACCOUNTANT_READ.has(command) || ACCOUNTANT_WRITE.has(command);

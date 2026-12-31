@@ -140,6 +140,9 @@ describe('Local authentication and role authorization', () => {
     const forbiddenSettings = command(dbPath, 'get_settings', {}, accountSession.data.access_token);
     assert.equal(forbiddenSettings.ok, false);
     assert.equal(forbiddenSettings.error.code, 'PERMISSION_DENIED');
+    assert.equal(command(dbPath, 'sales_summary', {}, accountSession.data.access_token).ok, true);
+    assert.equal(command(dbPath, 'list_liability_payments', {}, accountSession.data.access_token).ok, true);
+    assert.equal(command(dbPath, 'run_scheduled_backup', {}, accountSession.data.access_token).error.code, 'PERMISSION_DENIED');
     const allowedSale = command(dbPath, 'create_sale', {
       date: '2026-03-01', amount: 1000, payment_method: 'cash',
     }, accountSession.data.access_token);
@@ -170,5 +173,35 @@ describe('Local authentication and role authorization', () => {
     });
     assert.equal(result.ok, false);
     assert.equal(result.error.code, 'AUTH_REQUIRED');
+  });
+
+  it('forces reauthentication after password change and backup restore', (t) => {
+    const ctx = makeTempContext(t);
+    const dbPath = ctx.path('auth-session-invalidation.sqlite');
+    const owner = setupOwner(dbPath);
+    const changed = command(dbPath, 'change_password', {
+      current_password: OWNER.password,
+      new_password: 'a-different-strong-password-456',
+    }, owner.access_token);
+    assert.equal(changed.ok, true, changed.error?.message_ar);
+    assert.equal(command(dbPath, 'get_settings', {}, owner.access_token).error.code, 'AUTH_REQUIRED');
+    assert.equal(command(dbPath, 'auth_refresh', { refresh_token: owner.refresh_token }).ok, false);
+
+    const newLogin = command(dbPath, 'auth_login', {
+      username: OWNER.username,
+      password: 'a-different-strong-password-456',
+    });
+    assert.equal(newLogin.ok, true, newLogin.error?.message_ar);
+    const backupPath = ctx.path('auth-snapshot.sqlite');
+    const backup = command(dbPath, 'create_backup', { destination_path: backupPath }, newLogin.data.access_token);
+    assert.equal(backup.ok, true, backup.error?.message_ar);
+    const sale = command(dbPath, 'create_sale', {
+      date: '2026-03-02', amount: 1500, payment_method: 'cash',
+    }, newLogin.data.access_token);
+    assert.equal(sale.ok, true, sale.error?.message_ar);
+    const restore = command(dbPath, 'restore_backup', { backup_path: backupPath }, newLogin.data.access_token);
+    assert.equal(restore.ok, true, restore.error?.message_ar);
+    assert.equal(command(dbPath, 'get_settings', {}, newLogin.data.access_token).error.code, 'AUTH_REQUIRED');
+    assert.equal(command(dbPath, 'auth_refresh', { refresh_token: newLogin.data.refresh_token }).ok, false);
   });
 });

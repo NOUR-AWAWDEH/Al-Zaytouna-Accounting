@@ -95,13 +95,13 @@ export function createInitialOwner(db, data) {
 export function login(db, data) {
   let username = '';
   try { username = normalizeUsername(data?.username); } catch { /* use the same public error for all credential failures */ }
-  const user = username
-    ? db.prepare('SELECT * FROM users WHERE username = ?').get(username)
-    : null;
   const genericError = () => new AppError('INVALID_CREDENTIALS', 'اسم المستخدم أو كلمة المرور غير صحيحة');
 
   const result = withTransaction(db, () => {
     const now = Date.now();
+    const user = username
+      ? db.prepare('SELECT * FROM users WHERE username = ?').get(username)
+      : null;
     if (!user || !user.is_active) {
       audit(db, null, 'login_failed', false, 'INVALID_CREDENTIALS', 'فشلت محاولة تسجيل الدخول', { username });
       return { failure: 'INVALID_CREDENTIALS' };
@@ -216,7 +216,7 @@ export function listUsers(db) {
     FROM users ORDER BY id`).all().map(safeUser);
 }
 
-export function createUser(db, data) {
+export function createUser(db, data, actorId = null) {
   const username = normalizeUsername(data?.username);
   const displayName = typeof data?.display_name === 'string' ? data.display_name.trim() : '';
   const role = data?.role;
@@ -231,7 +231,8 @@ export function createUser(db, data) {
         .run(username, displayName, credentials.password_hash, credentials.password_salt, credentials.password_version, role);
       const user = db.prepare('SELECT id, username, display_name, role, is_active, last_login_at FROM users WHERE id = ?')
         .get(Number(result.lastInsertRowid));
-      audit(db, user.id, 'user_created', true, 'ok', 'تم إنشاء حساب مستخدم', { username, role });
+      audit(db, actorId, 'user_created', true, 'ok', 'تم إنشاء حساب مستخدم',
+        { target_user_id: user.id, username, role });
       return safeUser(user);
     } catch (error) {
       if (String(error?.message).includes('UNIQUE')) throw new AppError('USERNAME_EXISTS', 'اسم المستخدم مستخدم مسبقاً');
@@ -240,7 +241,7 @@ export function createUser(db, data) {
   });
 }
 
-export function updateUser(db, data) {
+export function updateUser(db, data, actorId = null) {
   const id = Number(data?.id);
   const displayName = typeof data?.display_name === 'string' ? data.display_name.trim() : '';
   const role = data?.role;
@@ -263,7 +264,7 @@ export function updateUser(db, data) {
     if (securityChanged) {
       db.prepare('UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL').run(nowIso(), id);
     }
-    audit(db, id, 'user_updated', true, 'ok', 'تم تحديث بيانات المستخدم', { target_user_id: id, role });
+    audit(db, actorId, 'user_updated', true, 'ok', 'تم تحديث بيانات المستخدم', { target_user_id: id, role });
     return safeUser(db.prepare('SELECT id, username, display_name, role, is_active, last_login_at FROM users WHERE id = ?').get(id));
   });
 }
@@ -285,14 +286,14 @@ export function changePassword(db, userId, data) {
   });
 }
 
-export function revokeUserSessions(db, userId) {
+export function revokeUserSessions(db, userId, actorId = null) {
   const id = Number(userId);
   return withTransaction(db, () => {
     if (!db.prepare('SELECT id FROM users WHERE id = ?').get(id)) throw new AppError('USER_NOT_FOUND', 'المستخدم غير موجود');
     const result = db.prepare('UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL')
       .run(nowIso(), id);
     db.prepare('UPDATE users SET auth_version = auth_version + 1, updated_at = ? WHERE id = ?').run(nowIso(), id);
-    audit(db, id, 'sessions_revoked', true, 'ok', 'تم إنهاء جلسات المستخدم', { target_user_id: id });
+    audit(db, actorId, 'sessions_revoked', true, 'ok', 'تم إنهاء جلسات المستخدم', { target_user_id: id });
     return { revoked: Number(result.changes) };
   });
 }

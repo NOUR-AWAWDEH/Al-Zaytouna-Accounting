@@ -34,6 +34,9 @@ const ICONS = {
   building: '<path d="M3 21h18M5 21V7l7-4 7 4v14"/><path d="M9 9h2m2 0h2M9 13h2m2 0h2M10 21v-4h4v4"/>',
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/>',
   eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff: '<path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 10 8 10 8a13.2 13.2 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.5 13.5 0 0 0 2 12s3 8 10 8a9.74 9.74 0 0 0 5.39-1.61"/><path d="m2 2 20 20"/><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 21c.8-3.8 3.8-5.8 7.5-5.8s6.7 2 7.5 5.8"/>',
+  lock: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5"/>',
 };
 
 const content = computed(() => ICONS[props.name] || ICONS.info);

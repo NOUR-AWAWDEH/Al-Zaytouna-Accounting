@@ -87,10 +87,12 @@ async function afterAuthentication() {
   if (!visibleModules.value.includes(appState.activeModule)) setActiveModule('dashboard');
   await loadSettings();
   // Scheduled backup catch-up runs only after a local user has authenticated.
-  const result = await call('run_scheduled_backup', {}).catch(() => null);
-  if (result?.created) {
-    notifyInfo(ar.settingsView.autoBackupCreatedMsg);
-    await loadSettings().catch(() => {});
+  if (authState.user?.role === 'owner') {
+    const result = await call('run_scheduled_backup', {}).catch(() => null);
+    if (result?.created) {
+      notifyInfo(ar.settingsView.autoBackupCreatedMsg);
+      await loadSettings().catch(() => {});
+    }
   }
   try {
     const cashStatus = await call('get_cash_status', { date: todayIso() });

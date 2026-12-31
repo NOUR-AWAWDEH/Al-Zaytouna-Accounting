@@ -5,6 +5,7 @@ import { authState } from '../auth/state.js';
 import { ar } from '../i18n/ar.js';
 import { notifyError, notifySuccess } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
+import PasswordInput from '../components/PasswordInput.vue';
 
 const timestampFormatter = new Intl.DateTimeFormat('ar', { dateStyle: 'medium', timeStyle: 'short' });
 const users = ref([]);
@@ -106,19 +107,23 @@ onMounted(loadUsers);
       <div class="panel-header"><h3>{{ ar.auth.createUser }}</h3></div>
       <form class="auth-user-form" @submit.prevent="addUser">
         <label class="form-field">
-          <span>{{ ar.auth.username }}</span>
+          <span class="field-caption">{{ ar.auth.username }}</span>
           <input v-model.trim="form.username" required minlength="3" maxlength="64" autocomplete="off">
         </label>
         <label class="form-field">
-          <span>{{ ar.auth.displayName }}</span>
+          <span class="field-caption">{{ ar.auth.displayName }}</span>
           <input v-model.trim="form.display_name" required maxlength="100">
         </label>
+        <PasswordInput
+          v-model="form.password"
+          :label="ar.auth.password"
+          autocomplete="new-password"
+          required
+          :minlength="10"
+          :maxlength="1024"
+        />
         <label class="form-field">
-          <span>{{ ar.auth.password }}</span>
-          <input v-model="form.password" type="password" required minlength="10" maxlength="1024" autocomplete="new-password">
-        </label>
-        <label class="form-field">
-          <span>{{ ar.auth.role }}</span>
+          <span class="field-caption">{{ ar.auth.role }}</span>
           <select v-model="form.role">
             <option v-for="role in roleOptions" :key="role.value" :value="role.value">{{ role.label }}</option>
           </select>

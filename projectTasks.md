@@ -886,7 +886,7 @@ pm test passes with the new 	ests/process-log.test.mjs suite.
 
 ---
 
-# New Task: Local JWT Authentication & Role-Based Authorization (Planning Proposal 2026-12-31)
+# New Task: Local JWT Authentication & Role-Based Authorization (Approved 2026-12-31)
 
 ## Goal
 
@@ -894,9 +894,9 @@ Add local multi-user sign-in and role-based authorization to the Windows account
 
 This task adds access control for users of the application. It does **not** encrypt the SQLite database or protect it from a person who has direct filesystem access, Windows administrator access, or the ability to replace/modify the installed application. Document this local-desktop threat boundary; do not describe JWT as database encryption.
 
-## Confirmed direction and proposed defaults
+## Confirmed direction and implementation defaults
 
-Confirmed in the discussion: implement local multi-user authentication and authorization with the three roles below. The remaining security values and implementation mechanisms in this section are proposed defaults to confirm during architecture review before coding.
+Implement local multi-user authentication and authorization with the three roles below. The user confirmed desktop implementation now with a replaceable authentication/storage boundary for a later web deployment. The access lifetime, refresh lifetime, and lockout values below are the implementation defaults.
 
 - Support multiple local users with three roles, all displayed in Arabic:
   - `المالك` — full access, including user and role administration, system/security settings, backup/restore, and security audit history.
@@ -910,6 +910,10 @@ Confirmed in the discussion: implement local multi-user authentication and autho
 - Use built-in cryptographic primitives where practical (for example, `node:crypto` scrypt and HMAC-SHA-256); do not add dependencies without discussion. Never hardcode a signing secret or store a plaintext password, refresh token, or signing key in SQLite.
 - Hold access tokens in frontend memory only. Protect any persisted refresh token and JWT signing key with Windows-protected storage (prefer DPAPI through a narrowly scoped native/Tauri integration). Do not use LocalStorage or sessionStorage for credentials.
 - Authentication UI, validation messages, permission errors, setup, user management, and session controls must be Arabic and RTL. Internal identifiers and role/permission keys may be English.
+- Multiple active `المالك` accounts are allowed; never delete, disable, or demote the last active owner.
+- Windows desktop production uses a DPAPI-protected signing key and persisted refresh token. The frontend keeps the access token in memory. The dev bridge uses an ephemeral in-memory signing key and refresh token; restarting the development bridge signs users out.
+- The scheduled-backup exemption is command-specific (`executeScheduledBackup` only), not a client-provided flag or general bypass. Because it runs as the same Windows user, that user can invoke the same local script; JWT is not protection against the Windows account owner.
+- Keep the signing-key provider and frontend session-store behind replaceable interfaces. Do not implement web hosting or shared-data synchronization in this task.
 
 ## Authorization model
 
@@ -925,7 +929,7 @@ Map each command in `src-core/index.js` to its required permission. Commands wit
 
 The unauthenticated command surface is limited to checking first-run setup state, creating the first owner when no user exists, login, and the minimum token refresh/logout operations needed to establish or end a session. Validate these commands separately and do not expose a generic unauthenticated bypass.
 
-The scheduled automatic-backup task is a pre-existing non-interactive system operation and must continue to work without an interactive user login. Design a narrowly scoped trusted system invocation for only the scheduled-backup operation. Do not use a client-supplied boolean, role name, or arbitrary CLI payload as proof of system authority; do not create a general-purpose authorization bypass. Resolve and test this boundary before enforcing authentication on all commands.
+The scheduled automatic-backup task is a pre-existing non-interactive system operation and must continue to work without an interactive user login. Its only unauthenticated route is the dedicated `executeScheduledBackup` core entry point used by `src-core/auto-backup.mjs`. Ordinary IPC/CLI requests cannot assert this authority. Do not add a generic authorization bypass. Document that a process running as the same Windows user can invoke the local script.
 
 ## Proposed SQLite additions
 
@@ -1006,7 +1010,7 @@ tests/
 └── auth-migration.test.mjs
 ```
 
-This is a proposed layout; follow the repository's existing structure if it differs, without mixing authentication logic into Vue components.
+This is a suggested layout; follow the repository's existing structure if it differs, without mixing authentication logic into Vue components. The current implementation uses `src/auth/state.js`, `src/auth/sessionStore.js`, `src-core/auth/key-provider.js`, and `src-core/services/auth.js`.
 
 ## Development phases
 
@@ -1034,8 +1038,8 @@ This is a proposed layout; follow the repository's existing structure if it diff
 - Authentication schema migration preserves all pre-existing accounting data; `npm test` and all existing accounting/backup/wastage/cash/process-log tests pass.
 - All authentication screens and messages are Arabic, RTL, and usable as the initial Windows application experience.
 
-## Open implementation decisions (must be resolved before coding the affected phase)
+## Future web deployment boundary (not part of this task)
 
-- Confirm whether multiple accounts with the `المالك` role are allowed. Regardless of this decision, never permit removal or demotion of the last active owner.
-- Finalize and document the Windows DPAPI/Tauri mechanism for protecting the signing key and persisted refresh token. Do not silently fall back to plaintext storage.
-- Finalize a non-forgeable, narrowly scoped authorization mechanism for the scheduled backup process; do not weaken normal command authorization to accommodate it.
+- A browser deployment needs a trusted backend; it must not receive the JWT signing key. Use server-side signing-key storage and secure `HttpOnly`, `Secure`, `SameSite` session cookies rather than browser LocalStorage.
+- Decide separately whether “web support” means a browser on the same PC or a hosted multi-device service. Hosted/shared use requires a central database and a synchronization/migration design; this local SQLite file is not a shared multi-client database.
+- Keep business services portable where practical, but do not claim that the current offline desktop build is already a web application.

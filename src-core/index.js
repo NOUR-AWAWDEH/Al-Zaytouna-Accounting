@@ -32,7 +32,7 @@ export function createSystem(dbPath) {
     close() { db.close(); },
     reopen() { db = openDatabase(dbPath); return api; },
     withTransaction: (fn) => withTransaction(db, fn),
-    health: () => ({ ok: true, journal_check: verifyAllJournalsBalanced(db), settings: settings.getSettings(db) }),
+    health: () => ({ ok: true, journal_check: verifyAllJournalsBalanced(db) }),
 
     // Dashboard & settings
     getDashboard: (date) => dashboard.getDashboard(db, date),
@@ -148,10 +148,10 @@ export function createSystem(dbPath) {
     authenticate: (token) => auth.authenticate(db, token),
     recordAuthorizationDenied: (user, command) => auth.recordAuthorizationDenied(db, user, command),
     listUsers: () => auth.listUsers(db),
-    createUser: (data) => auth.createUser(db, data),
-    updateUser: (data) => auth.updateUser(db, data),
+    createUser: (data, actorId) => auth.createUser(db, data, actorId),
+    updateUser: (data, actorId) => auth.updateUser(db, data, actorId),
     changePassword: (userId, data) => auth.changePassword(db, userId, data),
-    revokeUserSessions: (userId) => auth.revokeUserSessions(db, userId),
+    revokeUserSessions: (userId, actorId) => auth.revokeUserSessions(db, userId, actorId),
     listAuthAudit: (filters) => auth.listAuthAudit(db, filters),
     invalidateAllSessions: () => auth.invalidateAllSessions(db),
   };
@@ -243,10 +243,10 @@ const COMMAND_MAP = Object.freeze({
   auth_refresh: (sys, p) => sys.refreshSession(p?.refresh_token),
   auth_logout: (sys, p) => sys.logout(p?.refresh_token),
   list_users: (sys) => sys.listUsers(),
-  create_user: (sys, p) => sys.createUser(p),
-  update_user: (sys, p) => sys.updateUser(p),
+  create_user: (sys, p, user) => sys.createUser(p, user.id),
+  update_user: (sys, p, user) => sys.updateUser(p, user.id),
   change_password: (sys, p, user) => sys.changePassword(user.id, p),
-  revoke_user_sessions: (sys, p) => sys.revokeUserSessions(p.user_id),
+  revoke_user_sessions: (sys, p, user) => sys.revokeUserSessions(p.user_id, user.id),
   list_auth_audit: (sys, p) => sys.listAuthAudit(p),
 });
 

@@ -3,6 +3,7 @@ import { ref, watch } from 'vue';
 import { call } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
 import Icon from './Icon.vue';
+import PasswordInput from './PasswordInput.vue';
 
 const props = defineProps({ open: { type: Boolean, default: false } });
 const emit = defineEmits(['close', 'changed']);
@@ -48,18 +49,28 @@ async function submit() {
         </button>
       </header>
       <form class="modal-body auth-form" @submit.prevent="submit">
-        <label class="form-field">
-          <span>{{ ar.auth.currentPassword }}</span>
-          <input v-model="form.current_password" type="password" required autocomplete="current-password">
-        </label>
-        <label class="form-field">
-          <span>{{ ar.auth.newPassword }}</span>
-          <input v-model="form.new_password" type="password" required minlength="10" maxlength="1024" autocomplete="new-password">
-        </label>
-        <label class="form-field">
-          <span>{{ ar.auth.confirmPassword }}</span>
-          <input v-model="form.confirm_password" type="password" required minlength="10" maxlength="1024" autocomplete="new-password">
-        </label>
+        <PasswordInput
+          v-model="form.current_password"
+          :label="ar.auth.currentPassword"
+          autocomplete="current-password"
+          required
+        />
+        <PasswordInput
+          v-model="form.new_password"
+          :label="ar.auth.newPassword"
+          autocomplete="new-password"
+          required
+          :minlength="10"
+          :maxlength="1024"
+        />
+        <PasswordInput
+          v-model="form.confirm_password"
+          :label="ar.auth.confirmPassword"
+          autocomplete="new-password"
+          required
+          :minlength="10"
+          :maxlength="1024"
+        />
         <p v-if="errorMessage" class="auth-error" role="alert">{{ errorMessage }}</p>
         <footer class="modal-footer">
           <button type="button" class="btn btn-outline" @click="emit('close')">{{ ar.buttons.cancel }}</button>
