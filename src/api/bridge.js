@@ -5,26 +5,53 @@ import { invoke as tauriCoreInvoke } from '@tauri-apps/api/core';
 import { authState, clearAuthState, setAuthState } from '../auth/state.js';
 import { createSessionStore } from '../auth/sessionStore.js';
 
-const DEV_BRIDGE_URL = 'http://127.0.0.1:47821/api';
+const DEV_BRIDGE_BASE = 'http://127.0.0.1:47821';
+const DEV_BRIDGE_URL = `${DEV_BRIDGE_BASE}/api`;
 const PROXY_BRIDGE_URL = '/api';
-let developmentRefreshToken = '';
 let refreshingSession = null;
+
+// Development-only session persistence: the local dev bridge keeps the refresh
+// token in its process memory, so a browser page reload keeps the session
+// while the bridge is running. Restarting the bridge signs the user out.
+// Nothing is stored in LocalStorage/sessionStorage.
+async function devSessionRequest(path, options = {}) {
+  const response = await fetch(`${DEV_BRIDGE_BASE}${path}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
+  });
+  const body = await response.json();
+  if (!response.ok || body?.ok === false) throw new Error('dev-session unavailable');
+  return body;
+}
+
 const sessionStore = createSessionStore({
   read: async () => {
     if (isTauri()) {
       try { return await tauriInvoke('auth_refresh_token_get'); } catch { return null; }
     }
-    return developmentRefreshToken || null;
+    try {
+      const body = await devSessionRequest('/dev-session/token');
+      return typeof body.token === 'string' && body.token ? body.token : null;
+    } catch {
+      return null;
+    }
   },
   write: async (token) => {
     if (isTauri()) return tauriInvoke('auth_refresh_token_set', { token });
-    developmentRefreshToken = token || '';
+    try {
+      await devSessionRequest('/dev-session/token', {
+        method: 'POST',
+        body: JSON.stringify({ token: token || '' }),
+      });
+    } catch { /* bridge unavailable: session simply won't survive reload */ }
   },
   clear: async () => {
     if (isTauri()) {
       try { await tauriInvoke('auth_refresh_token_clear'); } catch { /* clear memory even if storage is unavailable */ }
     }
-    developmentRefreshToken = '';
+    try {
+      await devSessionRequest('/dev-session/clear', { method: 'POST', body: '{}' });
+    } catch { /* bridge unavailable: nothing to clear */ }
   },
 });
 
