@@ -651,7 +651,7 @@ onMounted(async () => { await loadAll(); await loadProcessLog(); });
         </div>
 
         <!-- Scheduled daily automatic backup -->
-        <div class="sub-card auto-backup-card" style="margin-top: 16px">
+        <div class="sub-card auto-backup-card">
           <h4 class="sub-card-title">{{ ar.settingsView.autoBackupCard }}</h4>
           <label class="checkbox-field highlight-check">
             <input
@@ -699,7 +699,7 @@ onMounted(async () => { await loadAll(); await loadProcessLog(); });
           <Icon name="alert" :size="20" />
           <span>{{ ar.settingsView.processLogTitle }}</span>
         </h3>
-        <div class="inline-actions" style="gap: 8px; display: flex; align-items: center;">
+        <div class="inline-actions">
           <select v-model="processLogFilter" class="input-compact" :disabled="processLogLoading">
             <option value="errors">{{ ar.settingsView.processLogFilterErrors }}</option>
             <option value="all">{{ ar.settingsView.processLogFilterAll }}</option>

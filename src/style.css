@@ -1886,11 +1886,127 @@ input[type="radio"] {
 }
 
 /* ==========================================================================
-   Settings helpers
+   Settings & owner pages
    ========================================================================== */
 
 .settings-view .card-body form .form-field:last-of-type {
   margin-bottom: 8px;
+}
+
+.settings-view > .card > .card-header,
+.settings-view .card-header {
+  flex-wrap: wrap;
+}
+
+.inline-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.input-compact {
+  width: auto;
+  min-width: 140px;
+  min-height: 33px;
+  padding: 5px 10px;
+  font-size: 0.85rem;
+}
+
+.auto-backup-card {
+  background: linear-gradient(180deg, var(--olive-50) 0%, var(--surface-cream) 72%);
+  border-color: var(--olive-200);
+  padding: 18px;
+  margin-top: 16px;
+}
+
+.auto-backup-card .sub-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.auto-backup-card .kv-stack {
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 2px 12px;
+  margin-top: 12px;
+}
+
+.auto-backup-card .kv-row:last-child {
+  border-bottom: none;
+}
+
+/* Shared empty state for admin/settings sections */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 28px 18px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.empty-state p {
+  margin: 0;
+  max-width: 620px;
+}
+
+/* Owner-only pages (users & permissions, audit log) */
+.view-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  direction: rtl;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
+  direction: rtl;
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  background: var(--surface-cream);
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-header h3 {
+  margin: 0;
+  font-size: 1.04rem;
+  font-weight: 700;
+  color: var(--olive-800);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.auth-user-form.card-body {
+  padding: 20px;
+}
+
+.auth-user-form .form-field {
+  margin-bottom: 0;
+}
+
+.auth-user-form > button {
+  justify-self: start;
+  padding-inline: 24px;
 }
 
 /* ==========================================================================

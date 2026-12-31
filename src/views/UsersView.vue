@@ -6,6 +6,7 @@ import { ar } from '../i18n/ar.js';
 import { notifyError, notifySuccess } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
 import PasswordInput from '../components/PasswordInput.vue';
+import Icon from '../components/Icon.vue';
 
 const timestampFormatter = new Intl.DateTimeFormat('ar', { dateStyle: 'medium', timeStyle: 'short' });
 const users = ref([]);
@@ -100,15 +101,26 @@ onMounted(loadUsers);
 </script>
 
 <template>
-  <div class="view-stack">
-    <PageHeader :title="ar.auth.usersTitle" :subtitle="ar.auth.usersSubtitle" />
+  <section class="view-section">
+    <PageHeader
+      :title="ar.auth.usersTitle"
+      :subtitle="ar.auth.usersSubtitle"
+      icon="user"
+      :loading="loading"
+      @refresh="loadUsers"
+    />
 
-    <section class="panel">
-      <div class="panel-header"><h3>{{ ar.auth.createUser }}</h3></div>
-      <form class="auth-user-form" @submit.prevent="addUser">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">
+          <Icon name="plus" :size="20" />
+          <span>{{ ar.auth.createUser }}</span>
+        </h3>
+      </div>
+      <form class="auth-user-form card-body" @submit.prevent="addUser">
         <label class="form-field">
           <span class="field-caption">{{ ar.auth.username }}</span>
-          <input v-model.trim="form.username" required minlength="3" maxlength="64" autocomplete="off">
+          <input v-model.trim="form.username" required minlength="3" maxlength="64" autocomplete="off" dir="ltr">
         </label>
         <label class="form-field">
           <span class="field-caption">{{ ar.auth.displayName }}</span>
@@ -132,12 +144,18 @@ onMounted(loadUsers);
           {{ saving ? ar.messages.loading : ar.auth.createUser }}
         </button>
       </form>
-    </section>
+    </div>
 
-    <section class="panel">
-      <div class="panel-header"><h3>{{ ar.auth.usersTitle }}</h3></div>
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">
+          <Icon name="user" :size="20" />
+          <span>{{ ar.auth.usersTitle }}</span>
+        </h3>
+        <span v-if="!loading" class="badge badge-olive">{{ users.length }}</span>
+      </div>
       <div v-if="loading" class="empty-state">{{ ar.messages.loading }}</div>
-      <div v-else-if="!users.length" class="empty-state">{{ ar.auth.noUsers }}</div>
+      <div v-else-if="!users.length" class="empty-state"><p>{{ ar.auth.noUsers }}</p></div>
       <div v-else class="table-wrap">
         <table class="data-table">
           <thead>
@@ -151,15 +169,24 @@ onMounted(loadUsers);
             </tr>
           </thead>
           <tbody>
-            <tr v-for="user in users" :key="user.id">
-              <td>{{ user.username }}</td>
+            <tr v-for="user in users" :key="user.id" :class="{ 'row-muted': !user.is_active }">
+              <td class="num" dir="ltr">{{ user.username }}</td>
               <td>{{ user.display_name }}</td>
               <td>
-                <select :value="user.role" :disabled="!user.is_active" @change="setUserRole(user, $event.target.value)">
+                <select
+                  class="input-compact"
+                  :value="user.role"
+                  :disabled="!user.is_active"
+                  @change="setUserRole(user, $event.target.value)"
+                >
                   <option v-for="role in roleOptions" :key="role.value" :value="role.value">{{ role.label }}</option>
                 </select>
               </td>
-              <td>{{ user.is_active ? ar.auth.active : ar.auth.inactive }}</td>
+              <td>
+                <span class="badge" :class="user.is_active ? 'badge-success' : 'badge-muted'">
+                  {{ user.is_active ? ar.auth.active : ar.auth.inactive }}
+                </span>
+              </td>
               <td>{{ formatLastLogin(user.last_login_at) }}</td>
               <td class="table-actions">
                 <button
@@ -176,11 +203,16 @@ onMounted(loadUsers);
           </tbody>
         </table>
       </div>
-    </section>
+    </div>
 
-    <section class="panel">
-      <div class="panel-header"><h3>{{ ar.auth.auditTitle }}</h3></div>
-      <div v-if="!auditRows.length" class="empty-state">{{ ar.messages.emptyTable }}</div>
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">
+          <Icon name="shield" :size="20" />
+          <span>{{ ar.auth.auditTitle }}</span>
+        </h3>
+      </div>
+      <div v-if="!auditRows.length" class="empty-state"><p>{{ ar.messages.emptyTable }}</p></div>
       <div v-else class="table-wrap">
         <table class="data-table">
           <thead>
@@ -195,12 +227,16 @@ onMounted(loadUsers);
             <tr v-for="event in auditRows" :key="event.id">
               <td>{{ formatLastLogin(event.occurred_at) }}</td>
               <td>{{ auditEventLabel(event.event_type) }}</td>
-              <td>{{ event.success ? ar.auth.active : ar.auth.inactive }}</td>
+              <td>
+                <span class="badge" :class="event.success ? 'badge-success' : 'badge-danger'">
+                  {{ event.success ? ar.auth.active : ar.auth.inactive }}
+                </span>
+              </td>
               <td>{{ event.message_ar }}</td>
             </tr>
           </tbody>
         </table>
       </div>
-    </section>
-  </div>
+    </div>
+  </section>
 </template>
