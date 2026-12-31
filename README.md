@@ -105,10 +105,23 @@ npm test
 ### البناء
 
 ```powershell
-npm run tauri:build
+npm run build
 ```
 
-تُنتَج حزمتا `msi` و `nsis` داخل `src-tauri/target/release/bundle/`.
+يقوم هذا الأمر ببناء نسخة الويب عبر Vite (`npm run build:web`) ثم بناء حزمة تثبيت سطح المكتب عبر Tauri. يتولى `scripts/build-pc.mjs` إضافة `cargo`/`rustc` إلى `PATH` تلقائياً (من `%USERPROFILE%\.cargo\bin`) إن لم تكن موجودة.
+
+- الافتراضي: حزمة **NSIS** فقط (أسرع، وتستخدم ذاكرة WebView2 المؤقتة في `%LOCALAPPDATA%\tauri`).
+- `npm run build:pc:msi`: بناء حزمة MSI فقط (تُعيد تنزيل مثبّت WebView2 غير المتصل ~295MB في كل مرة).
+- `npm run build:pc:all`: بناء MSI و NSIS معاً.
+
+تُنتَج الحزم داخل `src-tauri/target/release/bundle/` (مجلد `nsis/` أو `msi/`).
+
+لتشغيل وضع التطوير:
+
+```powershell
+npm run dev          # خادم Vite فقط
+npm run tauri:dev    # تطبيق سطح المكتب مع Vite تلقائياً
+```
 
 ### كيف يعمل الربط وقت التشغيل
 
