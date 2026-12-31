@@ -229,6 +229,20 @@ describe('Daily cash closing — missed days, late and combined closing', () => 
     assertIntegrity(sys2);
   });
 
+  it('derived close of an overdrawn (negative book balance) day is rejected; a counted close handles it', (t) => {
+    const sys = makeSys(t);
+    sys.createExpense({ date: D1, category: 'rent', amount: 5000, payment_method: 'cash' });
+    assert.equal(sys.getCashPreview(D1).expected_closing_balance, -5000);
+    throwsCode(() => sys.closeCashSession({
+      date: D1, closing_method: 'derived', difference_note: 'يوم سالب تقديري', as_of: D2,
+    }), 'INVALID_DERIVED_CASH');
+    assert.equal(sys.listCashSessions().length, 0);
+    const closed = sys.closeCashSession({ date: D1, actual_balance: 0, difference_note: 'رصيد فعلي صفر بعد تجاوز المصروف', as_of: D1 });
+    assert.equal(closed.difference, -5000);
+    assert.equal(sys.getCashBalance(D1), 0);
+    assertIntegrity(sys);
+  });
+
   it('scenario 9: credit sales and credit purchases do not affect physical cash or unclosed days', (t) => {
     const sys = makeSys(t);
     sys.createSale({ date: D1, amount: 10000, payment_method: 'credit' });

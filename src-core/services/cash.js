@@ -185,7 +185,12 @@ export function closeCashSession(db, data = {}) {
         }
       } else {
         // Paper-derived close: accept the book balance, unverified by a count.
+        // A negative book balance can never be a physical closing (and would
+        // break the next day's nonnegative opening), so it must be counted.
         derivedBalance = preview.expected_closing_balance;
+        if (derivedBalance < 0) {
+          throw errors.derivedCashInvalid('لا يمكن الإغلاق التقديري ليوم رصيده المحسوب سالب؛ يجب عدّ النقد الفعلي لذلك اليوم وإغلاقه فعلياً');
+        }
       }
       effectiveActual = derivedBalance;
       difference = preview.expected_closing_balance - derivedBalance;

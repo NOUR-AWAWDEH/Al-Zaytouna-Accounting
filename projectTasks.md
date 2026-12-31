@@ -808,3 +808,37 @@ Record stock lost during daily work — dough that is lost/spoiled, and finished
 - Bad-quality finished bread recorded without an inventory item: quantity/reason/estimated value are stored and reported, no journal is posted, inventory is unchanged.
 - Voiding a costed entry restores inventory and balances; voiding a quantity-only entry succeeds without a journal; double-void is rejected.
 - Wastage report and dashboard figures match the recorded entries; `npm test` passes with new wastage tests (journal, stock limits, void restore, report, command dispatch, legacy-DB migration).
+
+---
+
+# New Task: Forgotten Daily Cash Close — Detection, Warning & Late Closing (Approved 2026-12-31)
+
+## Goal
+
+When the owner forgets to close a day's cash (e.g. yesterday), the system must detect it, warn before the day is absorbed into a later combined close, and offer a guided late close — instead of silently merging the skipped day into the next session, after which it can never be closed separately (`PERIOD_CLOSED` locks everything on/before the last closed date in `src-core/services/helpers.js`). This amends Section 4.9 (Cash Management). The system remains fully offline with Arabic RTL UI. **No reopen/edit of closed sessions is introduced**: once closed, a session stays closed forever; all protection happens before that point.
+
+## Approved decisions
+
+- Closing a later date over days that have cash movements: **warn + allow combined** — an explicit Arabic confirmation naming the skipped days is required, but the close is never silently blocked (empty/closed-shop days stay closable as today).
+- Late close supports **both** actuals: (a) the day's physical cash was actually counted/written down; (b) it was not counted separately and is **derived** from the recorded transactions (book balance), or derived backwards from a later day's physical count minus the intervening recorded movements. A derived balance is always marked as an estimate, never presented as physically counted cash.
+- **No reopen** of the last session as a repair path; prevention replaces repair.
+
+## Requirements
+
+1. Core detection in `src-core/services/cash.js` (logic in the core layer, independent of the UI): `getUnclosedCashDays` / extended `getCashStatus` return `earliest_unclosed_date`, `unclosed_count`, and `unclosed_days` (`{ date, expected_closing_balance, net_movement, movements_count }`). An *unclosed day* = a date after the last closed session (or the accounting start if none) and on/before the status date that has at least one `cash_movements` row with `reference_type != 'cash_session'`. Calendar days with no cash movements — and credit-only days (no account-101 movement) — are never flagged and never block closing.
+2. `getCashPreview` additionally returns `skipped_unclosed_days` (unclosed days strictly before the requested session date), so the UI can warn before saving.
+3. Guard in `closeCashSession` (transactional, like today): if `skipped_unclosed_days` is non-empty and `allow_skipped_days !== true`, reject atomically with the Arabic `SKIPPED_UNCLOSED_DAYS` error — nothing is written and balances are unchanged. The UI sends `allow_skipped_days: true` only after the explicit confirmation in requirement 7.
+4. Closing methods: `actual` (default; the day's physical cash was counted — existing difference-note and shortage/overage journal rules unchanged), `derived` (no counted cash: without a later count the closing balance is the expected/book balance; with `today_actual_balance` + `count_date` it is derived backwards from that later count minus intervening movements, rejecting negative derivations atomically; an explanatory note is always required), and `combined` (a counted close that absorbs skipped days after explicit confirmation). Next-day opening always equals the previous closing (counted for actual/combined, derived estimate for derived), so balances continue chronologically; any real shortage hidden inside a derived day surfaces on the next counted day.
+5. Schema: `cash_sessions` gains `actual_counted_balance` (nullable — `NULL` for derived closes, so a calculated balance is never counted cash), `derived_balance`, `closing_method` (`actual`/`derived`/`combined`), `closing_status` (`closed`/`derived_unverified`), `actual_source` (`counted`/`derived`), and `is_late`, via a safe rebuild migration in `src-core/db/connection.js` that preserves all rows and backfills them as counted actual closes (and relaxes the old `actual_closing_balance >= 0` CHECK). The `session_date UNIQUE` constraint already prevents duplicate closes; `PERIOD_CLOSED` behavior is unchanged.
+6. Dashboard (`getDashboard` exposes `unclosed_cash_days`/`unclosed_cash_count`/`earliest_unclosed_cash_date`; `DashboardView.vue`): persistent Arabic banner when unclosed days exist, with a button opening the Cash page. A derived last close is reported as an unverified estimate (`last_derived_balance`), never as actual cash.
+7. UI (Arabic, RTL, strings in `src/i18n/ar.js`): `App.vue` shows a non-blocking startup notice when an earlier day is unclosed; `CashView.vue` opens on the earliest unclosed date, shows the missed-days banner with a jump button, offers the actual/derived method choice in the close form, requires a checkbox confirming the combined close (with the skipped dates listed) before `allow_skipped_days` is sent, repeats the warning and method in the confirmation modal, and after a successful late close automatically advances to the next unclosed day. Sessions table, session details, and the Cash Reconciliation report show Arabic method/status labels («إغلاق فعلي» / «إغلاق تقديري» / «إغلاق مجمّع», «تقديري غير موثّق بالعدّ», «إقفال متأخر»).
+8. Existing combined closes opt in explicitly: `allow_skipped_days: true` in `tests/cash-reports.test.mjs` seeding (Jan-31 close) and `scripts/seed-demo-data.mjs` (month-end closes), so no caller can skip silently.
+
+## Acceptance tests
+
+- Normal daily closing and zero-transaction closing succeed; next-day opening equals the previous closing (scenarios 1, 2, 11).
+- Closing today with yesterday unclosed (and skipping several days) is rejected atomically without the flag — status, preview, and dashboard list every missed date — and succeeds as a `combined` session with the flag, after which the skipped days are locked (scenarios 3, 4, 7).
+- Forgotten day closed late with a known counted actual posts its difference journal once and keeps later days closable in order (scenario 5).
+- Derived closes store no counted cash (`actual_counted_balance` is `NULL`, status `derived_unverified`), require a note, derive the next opening chronologically, and surface any hidden shortage on the next counted day; count-derived splits and negative derivations are tested (scenario 6).
+- Double close is rejected with `SESSION_ALREADY_CLOSED`; credit sales/purchases never affect physical cash or unclosed-day detection; owner/family withdrawals are cash outflows (scenarios 8, 9, 10).
+- Legacy `cash_sessions` migration preserves rows as counted closes; `npm test` passes with the new suite in `tests/cash-closing-missed-days.test.mjs`.
