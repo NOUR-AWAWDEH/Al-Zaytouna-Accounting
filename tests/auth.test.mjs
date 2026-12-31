@@ -234,6 +234,8 @@ describe('Local authentication and role authorization', () => {
     assert.equal(command(dbPath, 'clear_auth_audit', {}, accountantSession.data.access_token).error.code, 'PERMISSION_DENIED');
     const before = command(dbPath, 'list_auth_audit', { limit: 100 }, owner.access_token);
     assert.ok(before.data.length > 0);
+    assert.equal(before.data[0].username, 'accountant-clear');
+    assert.ok(before.data.some((row) => row.username === OWNER.username));
     const cleared = command(dbPath, 'clear_auth_audit', {}, owner.access_token);
     assert.equal(cleared.ok, true, cleared.error?.message_ar);
     assert.equal(cleared.data.deleted, before.data.length);

@@ -315,12 +315,22 @@ export function clearAuthAudit(db) {
 
 export function listAuthAudit(db, { limit = 200, event_type = null } = {}) {
   const safeLimit = Math.min(1000, Math.max(1, Number.isInteger(Number(limit)) ? Number(limit) : 200));
-  if (event_type) {
-    return db.prepare(`SELECT * FROM auth_audit_log WHERE event_type = ?
-      ORDER BY occurred_at DESC, id DESC LIMIT ?`).all(String(event_type), safeLimit);
-  }
-  return db.prepare(`SELECT * FROM auth_audit_log
-    ORDER BY occurred_at DESC, id DESC LIMIT ?`).all(safeLimit);
+  const select = `SELECT a.*, u.username AS actor_username, u.display_name AS actor_display_name
+    FROM auth_audit_log a LEFT JOIN users u ON u.id = a.user_id`;
+  const rows = event_type
+    ? db.prepare(`${select} WHERE a.event_type = ? ORDER BY a.occurred_at DESC, a.id DESC LIMIT ?`)
+      .all(String(event_type), safeLimit)
+    : db.prepare(`${select} ORDER BY a.occurred_at DESC, a.id DESC LIMIT ?`).all(safeLimit);
+  return rows.map((row) => {
+    let metadata = {};
+    try { metadata = JSON.parse(row.metadata_json || '{}') || {}; } catch { /* ignore malformed metadata */ }
+    const username = row.actor_username || (typeof metadata.username === 'string' ? metadata.username : null);
+    return {
+      ...row,
+      username,
+      display_name: row.actor_display_name || null,
+    };
+  });
 }
 
 export function currentUserFromToken(db, accessToken) {

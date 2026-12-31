@@ -240,6 +240,7 @@ onMounted(loadUsers);
           <thead>
             <tr>
               <th>{{ ar.fields.date }}</th>
+              <th>{{ ar.auth.auditUser }}</th>
               <th>{{ ar.auth.actions }}</th>
               <th>{{ ar.auth.status }}</th>
               <th>{{ ar.fields.notes }}</th>
@@ -248,6 +249,7 @@ onMounted(loadUsers);
           <tbody>
             <tr v-for="event in auditRows" :key="event.id">
               <td>{{ formatLastLogin(event.occurred_at) }}</td>
+              <td dir="ltr">{{ event.username || '—' }}</td>
               <td>{{ auditEventLabel(event.event_type) }}</td>
               <td>
                 <span class="badge" :class="event.success ? 'badge-success' : 'badge-danger'">

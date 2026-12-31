@@ -405,6 +405,7 @@ export const ar = {
     passwordChangeFailed: 'تعذّر تغيير كلمة المرور',
     passwordChangeAction: 'تغيير كلمة المرور',
     auditTitle: 'سجل الأمان',
+    auditUser: 'المستخدم',
     auditClear: 'مسح السجل',
     auditClearConfirm: 'سيتم حذف جميع سجلات الأمان الحالية. لا يمكن التراجع عن ذلك. هل تريد المتابعة؟',
     auditCleared: 'تم مسح سجل الأمان',
