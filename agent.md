@@ -153,8 +153,15 @@ Key constraints for the next agent:
 - Login locks for 15 minutes after 5 consecutive failed attempts. Use Arabic, non-enumerating errors.
 - Never store credentials in LocalStorage, plaintext SQLite fields, logs, or audit metadata. Keep access tokens in memory and use Windows-protected storage for persistent secrets; do not hardcode a signing key.
 - Add a dedicated `auth_audit_log`; keep it separate from `process_log` and financial reporting. Never log passwords, tokens, or raw request payloads.
+- Security audit UI (`UsersView.vue`, «سجل الأمان») shows the acting **username** per row (joined from `users`, falling back to sanitized metadata username for failed logins) and has an owner-only, confirmed «مسح السجل» button backed by `clear_auth_audit`. Clearing deletes `auth_audit_log` rows only; the clear success is logged in `process_log` and never touches accounting data.
 - Preserve the local-desktop threat boundary: JWT authorization does not encrypt SQLite or defend against direct database/file access or a Windows administrator. Do not claim otherwise.
 - Windows desktop uses DPAPI for the signing key and persisted refresh token. The dev bridge is memory-only and its ephemeral key changes on restart.
 - Preserve scheduled backups without interactive login only through the dedicated `executeScheduledBackup` command path. Never add a generic auth bypass or trust a client-provided “system” flag; document that the same Windows user can execute the local script.
 - Keep desktop secret/session stores behind replaceable interfaces. Web hosting and shared-data synchronization are separate future tasks requiring a trusted backend and central data architecture.
 - Migrate existing databases safely, invalidate sessions after backup restore, run the auth tests and complete `npm test` suite, and report files/results for future changes. Windows-native DPAPI code must be validated in a Windows Tauri build before release.
+
+### Recent Completed Data/UI Refinements (2026-12-31)
+
+- **Sales optional product name:** `sales.product_name TEXT NOT NULL DEFAULT ''` with an additive `ALTER TABLE` migration in `src-core/db/connection.js` for existing databases. `src-core/services/sales.js` accepts/stores/normalizes `product_name` (or `productName`) as descriptive data only — never affects journal entries, totals, or reports. `SalesView.vue` shows an optional «اسم المنتج (اختياري)» input, an «اسم المنتج» table column with chip styling, and a subtle «بدون اسم» badge when empty.
+- **Security audit clarity:** `listAuthAudit` exposes `username`/`display_name` (with metadata fallback for failed logins), and the UI table includes a «المستخدم» column. `clear_auth_audit` is owner-only and transactional, clears `auth_audit_log` only, returns `{ deleted }`, and records its success in `process_log`.
+- **Verification baseline:** `npm test` passes **95/95**; Vite build and Tauri Windows MSI/NSIS builds succeeded. Keep `projectTasks.md`, `README.md`, and this file synchronized when these behaviors change.

@@ -126,6 +126,7 @@ Register daily sales transactions.
 
 Fields:
 - Date.
+- Product name (optional; added 2026-12-31 as `sales.product_name`).
 - Amount.
 - Payment method.
 - Notes.
@@ -1043,3 +1044,36 @@ This is a suggested layout; follow the repository's existing structure if it dif
 - A browser deployment needs a trusted backend; it must not receive the JWT signing key. Use server-side signing-key storage and secure `HttpOnly`, `Secure`, `SameSite` session cookies rather than browser LocalStorage.
 - Decide separately whether “web support” means a browser on the same PC or a hosted multi-device service. Hosted/shared use requires a central database and a synchronization/migration design; this local SQLite file is not a shared multi-client database.
 - Keep business services portable where practical, but do not claim that the current offline desktop build is already a web application.
+
+---
+
+# Completed Update: Sales Product Name, Security Audit Clarity & UI Polish (Completed 2026-12-31)
+
+## Goal
+
+Two small operator-facing refinements requested after authentication was delivered:
+
+1. Sales must support an optional product name so the owner can record what was sold without making the field mandatory; existing sales stay valid.
+2. The owner's security audit table must clearly show **who performed each action** (username) and provide a confirmed clear-all-log action for a cleaner view, while remaining owner-only and auditable at the process level.
+
+## Requirements (implemented)
+
+1. **Sales product name (optional):**
+   - Add `sales.product_name TEXT NOT NULL DEFAULT ''` in `src-core/db/schema.sql`, plus an additive migration in `src-core/db/connection.js` (`PRAGMA table_info(sales)` → `ALTER TABLE`) so existing databases preserve all rows with an empty product name.
+   - `src-core/services/sales.js` validates and normalizes `product_name` / `productName`, stores it on create, and updates it on edit while preserving it when omitted; command payloads remain backward-compatible for callers that do not send it.
+   - `SalesView.vue` shows an optional «اسم المنتج (اختياري)» field (no `required`), loads/saves it when editing, shows an «اسم المنتج» column, and displays present names as an olive chip and empty names as a subtle «بدون اسم» badge; notes are truncated with full text on hover and empty notes show a muted dash.
+   - Financial behavior is unchanged: product name is descriptive only and never alters journal entries, totals, or reports.
+2. **Security audit clarity & clear button:**
+   - `listAuthAudit` joins `users` to expose `username` and `display_name` on every audit row; for events without a linked user (e.g. failed login for an unknown username), it falls back to the sanitized `metadata_json.username`.
+   - `UsersView.vue` adds a **«المستخدم»** column to «سجل الأمان» and displays the username (or `—`).
+   - `auth.clearAuthAudit` deletes all `auth_audit_log` rows transactionally; command `clear_auth_audit` is owner-only (`OWNER_ONLY`) and returns `{ deleted }`. Clearing itself is recorded as an operational success in `process_log` (not in `auth_audit_log`), so the visible security log becomes empty while the clear action remains traceable.
+   - UI adds a confirmed «مسح السجل» button in the security audit card header (disabled when empty), with Arabic confirmation/success messages.
+3. **Verification:**
+   - Automated tests cover optional product name create/edit/normalization and owner-only `clear_auth_audit` including username fields; `npm test` passes **95/95**.
+   - `npm run build` and the Windows Tauri build (MSI + NSIS) succeed; `README.md` and `agent.md` updated for these changes.
+
+## Acceptance tests (verified)
+
+- Creating a sale without a product name succeeds and stores `''`; creating with one trims/normalizes and stores it; editing other fields preserves the existing product name; clearing it sets it to empty. Existing databases migrate safely without data loss.
+- Security audit rows show the username of the acting user (and fallback username for failed logins); only the owner can call `clear_auth_audit`; non-owners receive `PERMISSION_DENIED`; after clearing, the owner's audit list is empty and accounting tables/balances are unaffected.
+- All existing accounting, backup, wastage, cash, process-log, and authentication tests continue to pass.
