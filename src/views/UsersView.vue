@@ -120,11 +120,11 @@ onMounted(loadUsers);
       <form class="auth-user-form card-body" @submit.prevent="addUser">
         <label class="form-field">
           <span class="field-caption">{{ ar.auth.username }}</span>
-          <input v-model.trim="form.username" required minlength="3" maxlength="64" autocomplete="off" dir="ltr">
+          <input v-model.trim="form.username" type="text" required minlength="3" maxlength="64" autocomplete="off" dir="ltr">
         </label>
         <label class="form-field">
           <span class="field-caption">{{ ar.auth.displayName }}</span>
-          <input v-model.trim="form.display_name" required maxlength="100">
+          <input v-model.trim="form.display_name" type="text" required maxlength="100">
         </label>
         <PasswordInput
           v-model="form.password"
