@@ -6,16 +6,20 @@
   "description": "Al-Zaytouna Accounting System — offline Arabic RTL desktop accounting for Al-Zaytouna Pastries",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "node scripts/build-pc.mjs",
+    "build:web": "vite build",
+    "build:pc": "node scripts/build-pc.mjs",
+    "build:pc:msi": "node scripts/build-pc.mjs msi",
+    "build:pc:all": "node scripts/build-pc.mjs all",
     "postbuild": "node scripts/commit-build.mjs",
     "preview": "vite preview",
     "bridge": "node server/dev-bridge.mjs",
     "demo:seed": "node scripts/seed-demo-data.mjs",
     "demo:bridge": "node scripts/demo-bridge.mjs",
     "test": "node --test tests/*.test.mjs",
-    "tauri": "tauri",
-    "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build"
+    "tauri": "node scripts/tauri.mjs",
+    "tauri:dev": "node scripts/tauri.mjs dev",
+    "tauri:build": "node scripts/tauri.mjs build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.9.0",

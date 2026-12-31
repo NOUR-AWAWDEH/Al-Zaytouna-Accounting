@@ -1,0 +1,21 @@
+npm notice run al-zaytouna-accounting@1.0.0 build:pc
+npm notice run node scripts/build-pc.mjs
+[build] Added Rust toolchain to PATH: C:\Users\noura\.cargo\bin
+cargo 1.101.0 (6b5fa4792 2026-12-16)
+npm notice run al-zaytouna-accounting@1.0.0 tauri:build
+npm notice run node scripts/tauri.mjs build --bundles nsis
+        Info Looking up installed tauri packages to check mismatched versions...
+     Running beforeBuildCommand `npm run build:web`
+npm notice run al-zaytouna-accounting@1.0.0 build:web
+npm notice run vite build
+vite v7.3.8 building client environment for production...
+transforming...
+Γ£ô 48 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                           0.55 kB Γöé gzip:   0.37 kB
+dist/assets/alzetona-logo-0m7ZtIHf.png  206.53 kB
+dist/assets/index-BkahCSqf.css           50.00 kB Γöé gzip:  10.07 kB
+dist/assets/index-4nBIbW8c.js           346.50 kB Γöé gzip: 100.64 kB
+Γ£ô built in 1.48s
+    Blocking waiting for file lock on build directory
