@@ -72,12 +72,55 @@ The entire user interface must be in Arabic.
 
 ### Version Control (Git)
 
-1. The project is a Git repository on branch `main`; commit after every successful build.
-2. `npm run build` runs `scripts/commit-build.mjs` via the `postbuild` hook, which automatically commits the working tree as `build: successful build <timestamp>` when the build succeeds and there are changes. Never bypass or disable this hook.
+1. The project is a Git repository on branch `main`; commit **and push to `origin/main`** after every successful build. A successful build is not finished until both the commit and the push are done — never leave successful-build commits (or any other commits) unpushed.
+2. `npm run build` runs `scripts/commit-build.mjs` via the `postbuild` hook, which automatically commits the working tree as `build: successful build <timestamp>` when the build succeeds and there are changes. Never bypass or disable this hook. The hook cannot push by itself: after a successful build, run `git push origin main` (and push any earlier unpushed commits too). If the push fails (e.g. network/auth), report it clearly and retry before finishing.
 3. A failed build must never be committed; fix the build first, then rebuild so the hook captures the fix.
 4. Never commit `node_modules/`, `dist/`, `src-tauri/target/`, sidecar `.exe` binaries, or `.sqlite` database files — they are excluded in `.gitignore`. Keep it updated when new build artifacts appear.
 5. Write clear, meaningful commit messages for manual commits (feature, fix, refactor, docs). Keep commits focused and the history readable.
 6. Always run tests (`npm test`) before committing significant changes; do not commit secrets, temporary files, or backup copies.
+
+### Building the Windows PC Installer — Known Failure (`os error 32`) & Recovery (2026-12-31)
+
+**Symptom:** `npm run build` compiles Vite and Rust successfully, then fails at bundling with:
+
+```text
+Info Patching ... with bundle type information: nsis
+failed to bundle project: `The process cannot access the file because it is being used by another process. (os error 32)`
+```
+
+**Cause:** Windows file locks on `src-tauri/target/release/al-zaytouna-accounting.exe` or the NSIS staging folder — either (a) a previous `tauri build` was still running (another terminal, a background/orphaned process, or a raw `npm run tauri:build` that builds MSI+NSIS and looks stuck while the MSI bundler re-downloads the ~295 MB WebView2 offline installer), or (b) an app instance launched directly from `src-tauri/target/release` (e.g. double-clicked to test a build) was still running — cargo then reports `failed to remove file ... Access is denied (os error 5)` and the bundler `os error 32`. An installed app does not lock build files.
+
+**Already fixed automatically — do this:**
+1. Just run `npm run build` (or `npm run build:pc`). `scripts/lib/build-guard.mjs` runs before every build (invoked from `scripts/build-pc.mjs` and `scripts/tauri.mjs build`):
+   - stops the process tree of a still-alive previous build recorded in the lock file `src-tauri/target/.build-guard.json` (only if it is verified to be a build process),
+   - kills stray `makensis.exe` / project Tauri CLI processes,
+   - closes any app instance launched from `src-tauri/target` (graceful close first, then force-kill its tree), since a running target exe locks `al-zaytouna-accounting.exe`,
+   - deletes partial staging folders `src-tauri/target/release/nsis` and `src-tauri/target/release/wix`,
+   - takes its own lock (released on exit) and sets `AZ_BUILD_GUARD_ACTIVE=1` so nested wrappers (build-pc → tauri.mjs) skip the guard.
+   Guard output lines start with `[build-guard]`.
+   If someone opens the app from `src-tauri\target\release` **while a build is running**, `scripts/build-pc.mjs` detects the running target instance after the failed attempt, closes it through the guard and retries automatically (up to 4 attempts, logging `[build] Build was blocked by an app instance ... retrying`).
+2. `scripts/tauri.mjs build` without `--bundles` now defaults to `--bundles nsis`; use `npm run build:pc:msi` / `npm run build:pc:all` only when MSI/all is genuinely needed. Never run two builds at once.
+3. If a build is interrupted, do NOT kill it mid-NSIS unless necessary; the NSIS step takes several minutes compressing the ~300 MB offline installer — this is normal, not stuck. The output is `src-tauri/target/release/bundle/nsis/Al-Zaytouna Accounting_1.0.0_x64-setup.exe`.
+
+**Manual recovery (only if the guard is bypassed or the error persists):**
+
+```powershell
+# 1. Stop leftover build processes and app instances running from the target folder
+Get-CimInstance Win32_Process | Where-Object {
+  ($_.Name -eq 'makensis.exe' -and $_.CommandLine -match 'installer\.nsi') -or
+  ($_.Name -eq 'node.exe' -and $_.CommandLine -match 'tauri|build-pc') -or
+  ($_.ExecutablePath -like 'D:\agent\zitona\src-tauri\target\*')
+} | ForEach-Object { taskkill /PID $_.ProcessId /T /F }
+
+# 2. Remove stale lock + partial bundler staging
+Remove-Item -Force src-tauri\target\.build-guard.json -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force src-tauri\target\release\nsis, src-tauri\target\release\wix -ErrorAction SilentlyContinue
+
+# 3. Rebuild (NSIS default)
+npm run build
+```
+
+Other checks: `cargo --version` must work (wrappers add `%USERPROFILE%\.cargo\bin`), `rustup show` must report `stable-x86_64-pc-windows-msvc`, and the sidecar `src-tauri/binaries/node-x86_64-pc-windows-msvc.exe` must exist. See `README.md` («بناء حزمة تثبيت Windows») and `projectTasks.md` (build file-lock section) for the same notes.
 
 ### Accounting & Data Integrity
 

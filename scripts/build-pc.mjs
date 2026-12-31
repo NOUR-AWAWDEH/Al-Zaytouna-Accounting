@@ -12,10 +12,20 @@
 // and the build looks stuck at "Downloading https://go.microsoft.com/fwlink/...").
 // The NSIS bundler reuses the persistent cache in %LOCALAPPDATA%\tauri\x64, so
 // it builds quickly and still produces a fully offline installer.
+//
+// `scripts/lib/build-guard.mjs` runs before every build: it stops leftover
+// previous builds, closes any app instance launched from src-tauri/target
+// (which would lock the exe), cleans partial staging, and takes a build lock.
+// If an app is launched from that folder mid-build, this script closes it and
+// retries automatically.
 import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import os from 'node:os';
+import { prepareBuild, findRunningTargetApps } from './lib/build-guard.mjs';
+
+const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 function ensureRustOnPath() {
   const cargoBin = path.join(os.homedir(), '.cargo', 'bin');
@@ -36,6 +46,10 @@ function ensureRustOnPath() {
 function main() {
   ensureRustOnPath();
 
+  // Stop any previous/stray build and clear partial staging before starting,
+  // so two builds can never collide on the same output files (os error 32).
+  prepareBuild(PROJECT_ROOT);
+
   const check = spawnSync('cargo', ['--version'], { stdio: 'inherit', shell: process.platform === 'win32' });
   if (check.status !== 0) {
     console.error('[build] Rust/cargo not found. Install Rust from https://rustup.rs and reopen the terminal.');
@@ -55,17 +69,36 @@ function main() {
   }
 
   // tauri build runs the Vite production build (via beforeBuildCommand)
-  // and then packages the Windows desktop app.
-  const result = spawnSync(
-    'npm',
-    ['run', 'tauri:build', '--', '--bundles', bundles.join(',')],
-    {
-      stdio: 'inherit',
-      env: process.env,
-      shell: process.platform === 'win32',
-    },
-  );
-  process.exit(result.status ?? 1);
+  // and then packages the Windows desktop app. If someone launches the app
+  // exe straight from src-tauri/target/release during the build, it locks the
+  // exe and cargo/bundling fail (os error 5 / os error 32). In that case the
+  // guard closes the instance and we automatically retry.
+  const maxAttempts = 4;
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const result = spawnSync(
+      'npm',
+      ['run', 'tauri:build', '--', '--bundles', bundles.join(',')],
+      {
+        stdio: 'inherit',
+        env: process.env,
+        shell: process.platform === 'win32',
+      },
+    );
+    if (result.status === 0) {
+      process.exit(0);
+    }
+    const runningApps = findRunningTargetApps(PROJECT_ROOT);
+    if (attempt < maxAttempts && runningApps.length > 0) {
+      const names = runningApps.map((app) => `${app.Name || 'app'} (pid ${app.ProcessId})`).join(', ');
+      console.log(
+        `[build] Build was blocked by an app instance running from the target folder: ${names}. ` +
+          `Closing it and retrying (attempt ${attempt + 1}/${maxAttempts})...`,
+      );
+      prepareBuild(PROJECT_ROOT, { force: true });
+      continue;
+    }
+    process.exit(result.status ?? 1);
+  }
 }
 
 main();

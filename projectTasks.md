@@ -1077,3 +1077,55 @@ Two small operator-facing refinements requested after authentication was deliver
 - Creating a sale without a product name succeeds and stores `''`; creating with one trims/normalizes and stores it; editing other fields preserves the existing product name; clearing it sets it to empty. Existing databases migrate safely without data loss.
 - Security audit rows show the username of the acting user (and fallback username for failed logins); only the owner can call `clear_auth_audit`; non-owners receive `PERMISSION_DENIED`; after clearing, the owner's audit list is empty and accounting tables/balances are unaffected.
 - All existing accounting, backup, wastage, cash, process-log, and authentication tests continue to pass.
+
+---
+
+# Completed Update: Windows PC Build File-Lock Failure (`os error 32`) — Prevention & Recovery (Completed 2026-12-31)
+
+## Problem (observed 2026-12-31)
+
+`npm run build` failed at the bundling step right after the app exe was built:
+
+```text
+Built application at: ...\src-tauri\target\release\al-zaytouna-accounting.exe
+Info Patching ... with bundle type information: nsis
+failed to bundle project: `The process cannot access the file because it is being used by another process. (os error 32)`
+```
+
+Root causes:
+
+1. **Two builds running at once on the same project/target folder.** A previous `tauri build` (for example `npm run tauri:build -- --verbose` started earlier, or left running in the background/another terminal) was still alive and holding Windows file locks on `src-tauri/target/release/al-zaytouna-accounting.exe` and the NSIS staging folder `src-tauri/target/release/nsis/x64` (it left a partial `nsis-output.exe`). Starting a second build collides with those locks → `os error 32`.
+2. **Raw `tauri build` without `--bundles` builds *both* MSI and NSIS** (as listed in `tauri.conf.json`). The MSI bundler wipes `target/release/wix` and re-downloads the ~295 MB WebView2 offline installer on every build, so it looks stuck at `Downloading https://go.microsoft.com/fwlink/...` for many minutes; then NSIS spends more minutes compressing the ~300 MB payload. That long silent phase is what invites starting a second build → collision.
+3. `cargo`/`rustc` are often not on the PATH of a fresh Windows shell; the existing wrappers already add `%USERPROFILE%\.cargo\bin`.
+
+## Fix implemented (automatic — no manual steps needed)
+
+- New `scripts/lib/build-guard.mjs`, run by `scripts/build-pc.mjs` and by `scripts/tauri.mjs build` before any build starts:
+  1. If the lock file `src-tauri/target/.build-guard.json` records a previous build whose process is still alive (verified to be a build process), terminate its whole process tree and wait for it to exit.
+  2. Terminate stray `makensis.exe` compiling this project's installer and stray `node.exe` running this project's Tauri CLI (e.g. started manually in another terminal).
+  3. Close any running app instance launched from `src-tauri/target` (e.g. the user double-clicked `target/release/al-zaytouna-accounting.exe` to test a build). A running app locks the built exe, which makes cargo fail with `Access is denied (os error 5)` and the bundler fail with `os error 32`. It is closed gracefully first (WM_CLOSE), then force-killed with its process tree if it does not exit. An installed app (Program Files / LocalAppData) is never touched and does not lock build files.
+  4. Delete partial bundler staging folders `src-tauri/target/release/nsis` and `src-tauri/target/release/wix` left by an interrupted build.
+  5. Write its own lock (released on exit) and set `AZ_BUILD_GUARD_ACTIVE=1` so nested wrappers (`build-pc` → `tauri.mjs`) skip the guard. Guard messages are printed as `[build-guard] ...`.
+  6. If an app instance is launched from `src-tauri/target/release` **during** the build (observed: the owner double-clicked the exe from Explorer mid-build), `scripts/build-pc.mjs` detects the running target instance after the failed attempt, closes it through the guard and retries automatically (up to 4 attempts, logging `[build] Build was blocked by an app instance ... retrying`).
+- `scripts/tauri.mjs build` without a `--bundles` flag now defaults to `--bundles nsis` (MSI/all remain opt-in through `npm run build:pc:msi` / `npm run build:pc:all`).
+- Verified: `npm run build` produced `src-tauri/target/release/bundle/nsis/Al-Zaytouna Accounting_1.0.0_x64-setup.exe` even with leftover staging/processes from the failed builds.
+
+## If the problem ever appears again (manual recovery notes)
+
+1. **First just re-run `npm run build`** — the guard stops leftover builds, kills strays and cleans partial staging automatically.
+2. If it still fails (e.g. guard module bypassed), stop leftover build processes for this project and any app instance running from the target folder manually in PowerShell:
+   ```powershell
+   Get-CimInstance Win32_Process | Where-Object {
+     ($_.Name -eq 'makensis.exe' -and $_.CommandLine -match 'installer\.nsi') -or
+     ($_.Name -eq 'node.exe' -and $_.CommandLine -match 'tauri|build-pc') -or
+     ($_.ExecutablePath -like 'D:\agent\zitona\src-tauri\target\*')
+   } | ForEach-Object { taskkill /PID $_.ProcessId /T /F }
+   ```
+3. Remove the stale lock and partial staging, then rebuild:
+   ```powershell
+   Remove-Item -Force src-tauri\target\.build-guard.json -ErrorAction SilentlyContinue
+   Remove-Item -Recurse -Force src-tauri\target\release\nsis, src-tauri\target\release\wix -ErrorAction SilentlyContinue
+   npm run build
+   ```
+4. Rules to avoid it: never start two builds at once; do not run raw `tauri build` without `--bundles nsis` unless MSI is really needed; the NSIS step takes several minutes compressing the ~300 MB offline installer — that is normal, let it finish; the final installer is `src-tauri/target/release/bundle/nsis/Al-Zaytouna Accounting_1.0.0_x64-setup.exe`.
+5. Other checks if the build still fails: confirm `cargo --version` works (or `%USERPROFILE%\.cargo\bin` exists), the Rust default toolchain is `x86_64-pc-windows-msvc` (`rustup show`), and the sidecar `src-tauri/binaries/node-x86_64-pc-windows-msvc.exe` exists.

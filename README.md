@@ -114,7 +114,48 @@ npm run build
 - `npm run build:pc:msi`: بناء حزمة MSI فقط (تُعيد تنزيل مثبّت WebView2 غير المتصل ~295MB في كل مرة).
 - `npm run build:pc:all`: بناء MSI و NSIS معاً.
 
+**حارس البناء (`scripts/lib/build-guard.mjs`):** يمنع تعارض عمليتَي بناء متزامنتين على نفس الملفات (خطأ Windows `os error 32: The process cannot access the file because it is being used by another process`). قبل كل بناء يوقف تلقائياً أي بناء سابق ما زال يعمل (حسب ملف القفل `src-tauri/target/.build-guard.json`) وأي عملية `makensis`/Tauri متبقية تخص هذا المشروع، يحذف مجلدات التجهيز الجزئية (`target/release/nsis` و`target/release/wix`) الناتجة عن بناء مُقاطَع، ثم يضع قفلاً خاصاً به ويحرّره عند الانتهاء. كما أن `npm run tauri:build` دون تمرير `--bundles` يستخدم الآن **NSIS** افتراضياً بدلاً من MSI+NSIS حتى لا يبدو البناء «معلّقاً» أثناء إعادة تنزيل WebView2. لا حاجة لإغلاق الطرفيات القديمة يدوياً بعد الآن.
+
 تُنتَج الحزم داخل `src-tauri/target/release/bundle/` (مجلد `nsis/` أو `msi/`).
+
+### حل مشكلة فشل تجميع حزمة PC / PC Build Troubleshooting (`os error 32`)
+
+**العَرَض:** ينتهي `npm run build` من بناء Vite وRust بنجاح ثم يفشل في خطوة التغليف:
+
+```text
+Info Patching ... with bundle type information: nsis
+failed to bundle project: `The process cannot access the file because it is being used by another process. (os error 32)`
+```
+
+**السبب:** أقفال ملفات Windows على `src-tauri/target/release/al-zaytouna-accounting.exe` أو مجلد تجهيز NSIS (`src-tauri/target/release/nsis/x64`)، وتأتي من أحد أمرين: (أ) عملية بناء سابقة (`tauri build`) ما زالت تعمل في طرفية أخرى أو في الخلفية، أو (ب) نسخة من التطبيق تعمل مباشرة من `src-tauri/target/release` (مثلاً فتح المستخدم `target/release/al-zaytouna-accounting.exe` لتجربة البناء) فتثبّت الملف التنفيذي المقفل — وعندها يفشل cargo أيضاً برسالة `failed to remove file ... Access is denied (os error 5)`. التطبيق المثبَّت (في Program Files أو LocalAppData) لا يقفل ملفات البناء. كما أن تشغيل `tauri build` مباشرة دون `--bundles` يبني MSI وNSIS معاً، ويعيد MSI تنزيل مثبّت WebView2 (~295MB) فيبدو البناء «معلّقاً» دقائق طويلة، ثم يستغرق NSIS دقائق في ضغط الحزمة (~300MB) — وهذا طبيعي وليس عطلاً.
+
+**الحل التلقائي (المطبَّق حالياً):** شغّل فقط:
+
+```powershell
+npm run build
+```
+
+فيتولى الحارس `scripts/lib/build-guard.mjs` (يُستدعى من `scripts/build-pc.mjs` ومن `scripts/tauri.mjs build`) تلقائياً: إيقاف شجرة عملية البناء السابقة المسجّلة في `src-tauri/target/.build-guard.json` (بعد التحقق أنها عملية بناء فعلاً)، وإنهاء أي `makensis.exe` أو Tauri CLI متبقٍّ لهذا المشروع، **وإغلاق أي نسخة تطبيق تعمل من مجلد `src-tauri/target`** (إغلاق لطيف أولاً ثم إنهاء قسري لشجرتها إن لم تستجب)، وحذف مجلدات التجهيز الجزئية `target/release/nsis` و`target/release/wix`، ثم أخذ قفله الخاص وتحريره عند الانتهاء. تظهر رسائله ببادئة `[build-guard]`. وإذا فُتح التطبيق من مجلد `target\release` أثناء البناء نفسه فأوقف البناءُ العملية وأعاد المحاولة تلقائياً (حتى 4 محاولات) مع رسالة `[build] Build was blocked by an app instance ... retrying`. لا تشغّل بناءين في الوقت نفسه، ولا تفتح التطبيق من داخل `src-tauri\target\release` أثناء البناء (اختبر التطبيق المثبَّت أو انسخه لمكان آخر بعد انتهاء البناء) — تطبيقك المثبَّت لا يتأثر ولا يحتاج إغلاقاً.
+
+**الحل اليدوي إن تكرر الخطأ يوماً ما (مثلاً عند تجاوز الحارس):**
+
+```powershell
+# 1) إيقاف عمليات البناء المتبقية وأي نسخة تطبيق تعمل من مجلد target
+Get-CimInstance Win32_Process | Where-Object {
+  ($_.Name -eq 'makensis.exe' -and $_.CommandLine -match 'installer\.nsi') -or
+  ($_.Name -eq 'node.exe' -and $_.CommandLine -match 'tauri|build-pc') -or
+  ($_.ExecutablePath -like 'D:\agent\zitona\src-tauri\target\*')
+} | ForEach-Object { taskkill /PID $_.ProcessId /T /F }
+
+# 2) حذف القفل القديم ومجلدات التجهيز الجزئية
+Remove-Item -Force src-tauri\target\.build-guard.json -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force src-tauri\target\release\nsis, src-tauri\target\release\wix -ErrorAction SilentlyContinue
+
+# 3) إعادة البناء (NSIS افتراضياً)
+npm run build
+```
+
+ملاحظات إضافية: لا تقاطع خطوة NSIS لأنها تستغرق عدة دقائق في ضغط المثبّت الكبير (~300MB) وهذا طبيعي؛ الملف الناتج هو `src-tauri/target/release/bundle/nsis/Al-Zaytouna Accounting_1.0.0_x64-setup.exe`. وإذا استمر الفشل تحقّق من: عمل `cargo --version` (السكربتات تضيف `%USERPROFILE%\.cargo\bin` تلقائياً)، وأن `rustup show` يُظهر `stable-x86_64-pc-windows-msvc`، ووجود الملف `src-tauri/binaries/node-x86_64-pc-windows-msvc.exe`.
 
 لتشغيل وضع التطوير:
 
