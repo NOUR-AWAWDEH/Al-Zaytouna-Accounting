@@ -124,7 +124,7 @@ onMounted(loadUsers);
         </label>
         <label class="form-field">
           <span class="field-caption">{{ ar.auth.displayName }}</span>
-          <input v-model.trim="form.display_name" type="text" required maxlength="100">
+          <input v-model.trim="form.display_name" type="text" required maxlength="100" autocomplete="off">
         </label>
         <PasswordInput
           v-model="form.password"
