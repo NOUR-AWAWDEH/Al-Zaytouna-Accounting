@@ -842,3 +842,36 @@ When the owner forgets to close a day's cash (e.g. yesterday), the system must d
 - Derived closes store no counted cash (`actual_counted_balance` is `NULL`, status `derived_unverified`), require a note, derive the next opening chronologically, and surface any hidden shortage on the next counted day; count-derived splits and negative derivations are tested (scenario 6).
 - Double close is rejected with `SESSION_ALREADY_CLOSED`; credit sales/purchases never affect physical cash or unclosed-day detection; owner/family withdrawals are cash outflows (scenarios 8, 9, 10).
 - Legacy `cash_sessions` migration preserves rows as counted closes; `npm test` passes with the new suite in `tests/cash-closing-missed-days.test.mjs`.
+
+---
+
+# New Task: Process & Error Log for Failed Operations (Approved 2026-12-31)
+
+## Goal
+
+Give the owner and the developer a persistent, local record of failed processes and system errors — instead of only transient on-screen toasts and the single "last automatic backup status" in settings. The system remains fully offline and local, with an Arabic RTL interface.
+
+## Approved decisions
+
+- Storage is a local SQLite table (process_log) inside the same database file — no external service, no cloud logging, no network calls, no new npm dependencies.
+- Central interception in xecuteCommand (the single command dispatcher used by the UI, the Tauri sidecar, the dev bridge, and uto-backup.mjs) logs every failed command with level = 'error', command, status (the error code, e.g. INVALID_AMOUNT, PERIOD_CLOSED, INTERNAL_ERROR), and the Arabic message_ar.
+- Important operational successes are also recorded at level = 'info': create_backup, estore_backup, un_scheduled_backup, set_auto_backup_enabled, clear_process_log. Business transactions (sales, purchases, …) are not logged on success to keep the log focused on failures and operational events.
+- **Privacy / safety:** raw command payloads are never logged; only a small sanitized metadata object (error code + message) is stored. Logging is strictly best-effort — a logging failure must never throw, fail a command, or break an accounting transaction.
+- Existing automatic-backup status fields in settings remain unchanged (still written by ecordAutoBackupResult); automatic-backup failures also appear in process_log through xecuteCommand.
+- Manual clearing only (clear_process_log) with an explicit UI confirmation; clearing never touches accounting data and only deletes process_log rows.
+
+## Requirements
+
+1. Schema: process_log (id, occurred_at default UTC timestamp, level CHECK info/warning/rror, source, command, eference_type, eference_id, status, message_ar, details_json) plus indexes on occurred_at and (level, occurred_at) in src-core/db/schema.sql (created via CREATE TABLE IF NOT EXISTS, so existing databases migrate safely on open).
+2. Service: src-core/services/log.js exports logEvent(db, event), listProcessLog(db, { level, status, from, to, limit }) (newest first, limit default 200 capped at 1000), and clearProcessLog(db) (transactional delete returning { deleted }). All UI strings live in src/i18n/ar.js (Arabic only).
+3. Wiring: src-core/index.js logs failures from xecuteCommand (including UNKNOWN_COMMAND), logs the audited success events, and exposes list_process_log, get_process_log, and clear_process_log commands (and matching createSystem methods listProcessLog / clearProcessLog / logEvent).
+4. UI (Arabic, RTL): a «سجل العمليات والأخطاء» card in SettingsView.vue with level filter («الأخطاء فقط» / «الكل»), refresh button, Arabic time formatting, level badges (خطأ/تحذير/معلومة), command/status/message columns, and a confirmed «مسح السجل» button.
+5. Not a financial report: the log is not part of REPORT_LIST and never changes balances, journal entries, or accounting figures.
+
+## Acceptance tests
+
+- A failing command (e.g. unknown command UNKNOWN_COMMAND or invalid sale amount) returns ok: false as before and writes an rror row with matching status and non-empty message_ar.
+- Successful business operations do not flood the log; audited operations (backup create/restore/schedule) write info rows.
+- Filtering by level = 'error' returns only errors; results are ordered newest first; details_json never contains the raw payload dump.
+- clear_process_log empties prior rows without affecting accounting tables; 
+pm test passes with the new 	ests/process-log.test.mjs suite.

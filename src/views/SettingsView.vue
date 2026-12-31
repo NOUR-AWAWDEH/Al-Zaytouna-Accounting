@@ -249,6 +249,68 @@ const autoBackupStatus = computed(() => {
   if (s === 'failed') return ar.settingsView.autoBackupStatusFailed;
   return ar.settingsView.autoBackupStatusNone;
 });
+
+// Process / error log (local diagnostics)
+const processLogRows = ref([]);
+const processLogLoading = ref(false);
+const processLogFilter = ref('errors');
+
+const filteredProcessLog = computed(() => {
+  const rows = Array.isArray(processLogRows.value) ? processLogRows.value : [];
+  if (processLogFilter.value === 'all') return rows;
+  return rows.filter((r) => r.level === 'error');
+});
+
+function processLogLevelLabel(level) {
+  if (level === 'warning') return ar.settingsView.processLogLevelWarning;
+  if (level === 'info') return ar.settingsView.processLogLevelInfo;
+  return ar.settingsView.processLogLevelError;
+}
+
+function processLogLevelClass(level) {
+  if (level === 'warning') return 'badge-warning';
+  if (level === 'info') return 'badge-muted';
+  return 'badge-danger';
+}
+
+function formatLogTime(value) {
+  if (!value) return '-';
+  const raw = String(value).replace(' ', 'T');
+  const d = new Date(raw.endsWith('Z') ? raw : raw + 'Z');
+  if (Number.isNaN(d.getTime())) return String(value);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  return formatDate(d.toISOString().slice(0, 10)) + ' ' + hh + ':' + mm + ':' + ss;
+}
+
+async function loadProcessLog() {
+  processLogLoading.value = true;
+  try {
+    processLogRows.value = await call('list_process_log', { limit: 200 });
+  } catch (err) {
+    // Keep page usable; show toast once.
+    notifyError(err);
+    processLogRows.value = [];
+  } finally {
+    processLogLoading.value = false;
+  }
+}
+
+async function clearProcessLog() {
+  const ok = window.confirm(ar.settingsView.processLogClearConfirm);
+  if (!ok) return;
+  processLogLoading.value = true;
+  try {
+    await call('clear_process_log', {});
+    await loadProcessLog();
+    notifySuccess(ar.settingsView.processLogCleared);
+  } catch (err) {
+    notifyError(err);
+  } finally {
+    processLogLoading.value = false;
+  }
+}
 const autoBackupLastText = computed(() => {
   const iso = appState.settings.last_auto_backup_at;
   if (!iso) return '—';
@@ -291,7 +353,7 @@ async function toggleAutoBackup(event) {
   }
 }
 
-onMounted(loadAll);
+onMounted(async () => { await loadAll(); await loadProcessLog(); });
 </script>
 
 <template>
@@ -630,6 +692,62 @@ onMounted(loadAll);
       </div>
     </div>
 
+    <!-- Process / error log -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">
+          <Icon name="alert" :size="20" />
+          <span>{{ ar.settingsView.processLogTitle }}</span>
+        </h3>
+        <div class="inline-actions" style="gap: 8px; display: flex; align-items: center;">
+          <select v-model="processLogFilter" class="input-compact" :disabled="processLogLoading">
+            <option value="errors">{{ ar.settingsView.processLogFilterErrors }}</option>
+            <option value="all">{{ ar.settingsView.processLogFilterAll }}</option>
+          </select>
+          <button type="button" class="btn btn-sm btn-outline" :disabled="processLogLoading" @click="loadProcessLog">
+            <Icon name="refresh" :size="15" />
+            <span>{{ ar.settingsView.processLogRefresh }}</span>
+          </button>
+          <button type="button" class="btn btn-sm btn-outline" :disabled="processLogLoading || processLogRows.length === 0" @click="clearProcessLog">
+            {{ ar.settingsView.processLogClear }}
+          </button>
+        </div>
+      </div>
+      <div class="card-body">
+        <p class="form-hint" style="margin-top: 0">{{ ar.settingsView.processLogHint }}</p>
+        <div v-if="processLogLoading" class="loading-panel">
+          <span class="spinner" />
+          <span>{{ ar.messages.loading }}</span>
+        </div>
+        <div v-else-if="filteredProcessLog.length === 0" class="empty-state">
+          <p>{{ ar.settingsView.processLogEmpty }}</p>
+        </div>
+        <div v-else class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>{{ ar.settingsView.processLogTime }}</th>
+                <th>{{ ar.settingsView.processLogLevel }}</th>
+                <th>{{ ar.settingsView.processLogCommand }}</th>
+                <th>{{ ar.settingsView.processLogStatus }}</th>
+                <th>{{ ar.settingsView.processLogMessage }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in filteredProcessLog" :key="row.id">
+                <td class="num" dir="ltr" style="white-space: nowrap;">{{ formatLogTime(row.occurred_at) }}</td>
+                <td>
+                  <span class="badge" :class="processLogLevelClass(row.level)">{{ processLogLevelLabel(row.level) }}</span>
+                </td>
+                <td class="num" dir="ltr">{{ row.command || '-' }}</td>
+                <td class="num" dir="ltr">{{ row.status || '-' }}</td>
+                <td>{{ row.message_ar || '-' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
     <!-- Restore confirmation modal -->
     <Modal :open="restoreModalOpen" :title="ar.messages.restoreConfirmTitle" size="sm" :persistent="restoring" @close="restoreModalOpen = false">
       <div class="alert alert-danger">
@@ -650,3 +768,4 @@ onMounted(loadAll);
     </Modal>
   </section>
 </template>
+

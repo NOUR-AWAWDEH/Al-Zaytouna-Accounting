@@ -326,3 +326,19 @@ SELECT
 FROM journal_entry_lines jl
 JOIN journal_entries je ON je.id = jl.entry_id
 WHERE je.is_voided = 0 AND jl.account_code = '101';
+-- Process/error log: records failed operations and important system events.
+-- Kept local (offline). No secrets or full payload dumps should be stored.
+CREATE TABLE IF NOT EXISTS process_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  occurred_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  level TEXT NOT NULL CHECK (level IN ('info', 'warning', 'error')),
+  source TEXT NOT NULL DEFAULT '',
+  command TEXT NOT NULL DEFAULT '',
+  reference_type TEXT NOT NULL DEFAULT '',
+  reference_id INTEGER,
+  status TEXT NOT NULL DEFAULT '',
+  message_ar TEXT NOT NULL DEFAULT '',
+  details_json TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_process_log_time ON process_log(occurred_at);
+CREATE INDEX IF NOT EXISTS idx_process_log_level ON process_log(level, occurred_at);

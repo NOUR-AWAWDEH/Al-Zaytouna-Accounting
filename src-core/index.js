@@ -15,6 +15,7 @@ import * as dashboard from './services/dashboard.js';
 import * as settings from './services/settings.js';
 import * as backup from './services/backup.js';
 import * as autoBackup from './services/auto-backup.js';
+import * as processLog from './services/log.js';
 
 /**
  * Creates the complete accounting system bound to one local SQLite database.
@@ -129,6 +130,11 @@ export function createSystem(dbPath) {
         throw error;
       }
     },
+
+    // Process/error log (local diagnostics)
+    listProcessLog: (filters) => processLog.listProcessLog(db, filters),
+    clearProcessLog: () => processLog.clearProcessLog(db),
+    logEvent: (event) => processLog.logEvent(db, event),
   };
 
   return api;
@@ -205,24 +211,67 @@ const COMMAND_MAP = Object.freeze({
   run_scheduled_backup: (sys, p) => sys.runScheduledBackup({ now: p?.now, folder: p?.folder }),
   set_auto_backup_enabled: (sys, p) => sys.setAutoBackupEnabled(p?.enabled),
   get_auto_backup_status: (sys) => sys.getAutoBackupStatus(),
+
+  list_process_log: (sys, p) => sys.listProcessLog(p),
+  get_process_log: (sys, p) => sys.listProcessLog(p),
+  clear_process_log: (sys) => sys.clearProcessLog(),
 });
+
+// Commands that are useful as operational audit events even when they succeed.
+const AUDIT_SUCCESS_COMMANDS = new Set([
+  'create_backup', 'restore_backup', 'run_scheduled_backup', 'set_auto_backup_enabled', 'clear_process_log',
+]);
+
+function errorDetails(error) {
+  return {
+    code: error instanceof AppError ? error.code : 'INTERNAL_ERROR',
+    message: error instanceof Error ? error.message : String(error),
+  };
+}
 
 export function executeCommand(dbPath, command, payload = {}) {
   const sys = createSystem(dbPath);
   try {
     const handler = COMMAND_MAP[command];
     if (!handler) {
-      throw new AppError('UNKNOWN_COMMAND', `أمر غير معروف: ${command}`);
+      const err = new AppError('UNKNOWN_COMMAND', `أمر غير معروف: ${command}`);
+      try { sys.logEvent({ level: 'error', source: 'core', command: String(command ?? ''), status: err.code, message_ar: err.messageAr, details: { command } }); } catch { /* ignore */ }
+      throw err;
     }
-    return { ok: true, data: handler(sys, payload ?? {}) };
+    const data = handler(sys, payload ?? {});
+    if (AUDIT_SUCCESS_COMMANDS.has(command)) {
+      try {
+        sys.logEvent({
+          level: 'info',
+          source: 'core',
+          command,
+          status: 'ok',
+          message_ar: `تم تنفيذ الأمر بنجاح: ${command}`,
+          details: { command },
+        });
+      } catch { /* ignore */ }
+    }
+    return { ok: true, data };
   } catch (error) {
-    return {
+    const response = {
       ok: false,
       error: {
         code: error instanceof AppError ? error.code : 'INTERNAL_ERROR',
-        message_ar: error instanceof AppError ? error.messageAr : `خطأ غير متوقع: ${error.message}`,
+        message_ar: error instanceof AppError ? error.messageAr : `حدث خطأ داخلي: ${error.message}`,
       },
     };
+    // Best-effort failure logging. Never log raw payloads (may contain paths/notes).
+    try {
+      sys.logEvent({
+        level: 'error',
+        source: 'core',
+        command: String(command ?? ''),
+        status: response.error.code,
+        message_ar: response.error.message_ar,
+        details: errorDetails(error),
+      });
+    } catch { /* ignore */ }
+    return response;
   } finally {
     try { sys.close(); } catch { /* ignore */ }
   }

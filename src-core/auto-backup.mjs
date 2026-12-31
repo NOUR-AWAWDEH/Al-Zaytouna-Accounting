@@ -3,7 +3,8 @@
 // Runs the same core `run_scheduled_backup` command as the app's startup
 // catch-up (which internally reuses create_backup in services/backup.js),
 // then prints one JSON line. The result is also persisted in the database
-// settings, so the app can show it in the Arabic Settings screen.
+// settings and recorded in process_log, so the app can show it in the
+// Arabic Settings screen.
 // Usage: node auto-backup.mjs [--db <path>] [--now <ISO datetime>]
 // Never uses network access.
 import { executeCommand } from './index.js';
