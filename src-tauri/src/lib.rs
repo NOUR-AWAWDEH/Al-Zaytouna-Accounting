@@ -472,7 +472,9 @@ fn find_node_runtime() -> Result<PathBuf, String> {
         }
     }
 
-    // Development checkout: src-tauri/binaries/node-x86_64-pc-windows-msvc.exe
+    // Development checkout only: src-tauri/binaries/node-x86_64-pc-windows-msvc.exe.
+    // Release builds must use the bundled sidecar next to the executable.
+    #[cfg(debug_assertions)]
     candidates.push(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("binaries")
@@ -520,7 +522,9 @@ fn find_core_cli() -> Result<PathBuf, String> {
         }
     }
 
-    // Development checkout: src-tauri/../src-core/cli.mjs
+    // Development checkout only: src-tauri/../src-core/cli.mjs.
+    // Release builds must resolve the bundled resources next to the executable.
+    #[cfg(debug_assertions)]
     candidates.push(
         PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("..")
@@ -529,9 +533,13 @@ fn find_core_cli() -> Result<PathBuf, String> {
     );
 
     if let Some(exe_dir) = current_exe_dir() {
-        // `bundle.resources = ["../src-core"]` places the folder beside the exe.
+        // Bundled layout: `bundle.resources` maps `../src-core/` to `src-core/`.
         candidates.push(exe_dir.join("src-core").join("cli.mjs"));
         candidates.push(exe_dir.join("resources").join("src-core").join("cli.mjs"));
+        // Compatibility with older bundles that used a list resource path and
+        // therefore placed the folder under `_up_/src-core`.
+        candidates.push(exe_dir.join("_up_").join("src-core").join("cli.mjs"));
+        candidates.push(exe_dir.join("resources").join("_up_").join("src-core").join("cli.mjs"));
         candidates.push(exe_dir.join("cli.mjs"));
         if let Some(parent) = exe_dir.parent() {
             candidates.push(parent.join("src-core").join("cli.mjs"));

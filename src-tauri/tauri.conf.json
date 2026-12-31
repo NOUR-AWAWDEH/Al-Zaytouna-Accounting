@@ -35,7 +35,9 @@
       "icons/icon.png",
       "icons/icon.ico"
     ],
-    "resources": ["../src-core"],
+    "resources": {
+      "../src-core/": "src-core/"
+    },
     "externalBin": ["binaries/node"],
     "windows": {
       "webviewInstallMode": { "type": "offlineInstaller", "silent": true }
