@@ -745,7 +745,9 @@ These are not part of the current release; discuss and approve before implementi
 
 Automatically save a consistent copy of the live SQLite database every day at 13:00 (1:00 PM) into `C:\Backup`, in addition to the existing manual backup. This amends the earlier "manual only" decision in Sections 8 and 10. The system must remain fully offline and local: no cloud backups and no network access.
 
-## Approved decisions
+## Confirmed direction and proposed defaults
+
+Confirmed in the discussion: implement local multi-user authentication and authorization with the three roles below. The remaining security values and implementation mechanisms in this section are proposed defaults to confirm during architecture review before coding.
 
 - Schedule: daily at 13:00.
 - Destination: `C:\Backup\` (create the folder if it does not exist).
@@ -782,7 +784,9 @@ Automatically save a consistent copy of the live SQLite database every day at 13
 
 Record stock lost during daily work — dough that is lost/spoiled, and finished bread/pastries that are of bad quality, burnt, or otherwise unsellable — so the loss is visible in quantity, reason, and cost instead of silently distorting inventory and profit. This adds module 4.4, account 514, and the `wastage_entries` / `wastage_entry_lines` tables, and amends Sections 4.1, 4.9/4.10 (reports), 5, 6, 7, 9, 10, and 12 accordingly. The system remains fully offline with Arabic RTL UI.
 
-## Approved decisions
+## Confirmed direction and proposed defaults
+
+Confirmed in the discussion: implement local multi-user authentication and authorization with the three roles below. The remaining security values and implementation mechanisms in this section are proposed defaults to confirm during architecture review before coding.
 
 - Dedicated sidebar module «الهالك والفاقد» after Purchases, plus a wastage card/row on the Dashboard and a Wastage Report.
 - New expense account **514 – مصروف الهالك والفاقد (Wastage Expense)**, separate from COGS (501): normal consumption stays in 501, losses go to 514.
@@ -817,7 +821,9 @@ Record stock lost during daily work — dough that is lost/spoiled, and finished
 
 When the owner forgets to close a day's cash (e.g. yesterday), the system must detect it, warn before the day is absorbed into a later combined close, and offer a guided late close — instead of silently merging the skipped day into the next session, after which it can never be closed separately (`PERIOD_CLOSED` locks everything on/before the last closed date in `src-core/services/helpers.js`). This amends Section 4.9 (Cash Management). The system remains fully offline with Arabic RTL UI. **No reopen/edit of closed sessions is introduced**: once closed, a session stays closed forever; all protection happens before that point.
 
-## Approved decisions
+## Confirmed direction and proposed defaults
+
+Confirmed in the discussion: implement local multi-user authentication and authorization with the three roles below. The remaining security values and implementation mechanisms in this section are proposed defaults to confirm during architecture review before coding.
 
 - Closing a later date over days that have cash movements: **warn + allow combined** — an explicit Arabic confirmation naming the skipped days is required, but the close is never silently blocked (empty/closed-shop days stay closable as today).
 - Late close supports **both** actuals: (a) the day's physical cash was actually counted/written down; (b) it was not counted separately and is **derived** from the recorded transactions (book balance), or derived backwards from a later day's physical count minus the intervening recorded movements. A derived balance is always marked as an estimate, never presented as physically counted cash.
@@ -851,7 +857,9 @@ When the owner forgets to close a day's cash (e.g. yesterday), the system must d
 
 Give the owner and the developer a persistent, local record of failed processes and system errors — instead of only transient on-screen toasts and the single "last automatic backup status" in settings. The system remains fully offline and local, with an Arabic RTL interface.
 
-## Approved decisions
+## Confirmed direction and proposed defaults
+
+Confirmed in the discussion: implement local multi-user authentication and authorization with the three roles below. The remaining security values and implementation mechanisms in this section are proposed defaults to confirm during architecture review before coding.
 
 - Storage is a local SQLite table (process_log) inside the same database file — no external service, no cloud logging, no network calls, no new npm dependencies.
 - Central interception in xecuteCommand (the single command dispatcher used by the UI, the Tauri sidecar, the dev bridge, and uto-backup.mjs) logs every failed command with level = 'error', command, status (the error code, e.g. INVALID_AMOUNT, PERIOD_CLOSED, INTERNAL_ERROR), and the Arabic message_ar.
@@ -875,3 +883,159 @@ Give the owner and the developer a persistent, local record of failed processes 
 - Filtering by level = 'error' returns only errors; results are ordered newest first; details_json never contains the raw payload dump.
 - clear_process_log empties prior rows without affecting accounting tables; 
 pm test passes with the new 	ests/process-log.test.mjs suite.
+
+---
+
+# New Task: Local JWT Authentication & Role-Based Authorization (Planning Proposal 2026-12-31)
+
+## Goal
+
+Add local multi-user sign-in and role-based authorization to the Windows accounting application. This is an offline desktop authentication system: do not add a hosted identity provider, external server, network login, cloud service, or browser-based authentication. Keep the existing Vue 3 + Tauri + Node sidecar + SQLite architecture and Arabic RTL interface.
+
+This task adds access control for users of the application. It does **not** encrypt the SQLite database or protect it from a person who has direct filesystem access, Windows administrator access, or the ability to replace/modify the installed application. Document this local-desktop threat boundary; do not describe JWT as database encryption.
+
+## Confirmed direction and proposed defaults
+
+Confirmed in the discussion: implement local multi-user authentication and authorization with the three roles below. The remaining security values and implementation mechanisms in this section are proposed defaults to confirm during architecture review before coding.
+
+- Support multiple local users with three roles, all displayed in Arabic:
+  - `المالك` — full access, including user and role administration, system/security settings, backup/restore, and security audit history.
+  - `المحاسب` — access to accounting transactions, cash management, dashboard, and reports; no user/role administration or security settings. Backup restore and security-log administration are owner-only.
+  - `مستخدم للقراءة` — read-only dashboard, reports, and chart of accounts; no creating, editing, voiding, cash closing, backup/restore, or settings changes. Security audit access is owner-only unless separately approved.
+- The first run must provide a setup flow to create the initial owner. There is no built-in/default username or password. Do not allow application use before initial owner setup and login.
+- Access JWT lifetime: 15 minutes. Refresh-token lifetime: 30 days, with rotation on use and revocation on logout.
+- Lock login for 15 minutes after 5 consecutive failed attempts. Reset the failed-attempt count after successful authentication. Show a clear Arabic message without revealing whether a username exists.
+- Password change requires the current password, except for a separately designed owner recovery process. No email reset, cloud recovery, or network dependency.
+- Keep authentication, authorization, roles, and permission checks in `src-core`; Vue visibility/route guards are usability controls only and are never the security boundary.
+- Use built-in cryptographic primitives where practical (for example, `node:crypto` scrypt and HMAC-SHA-256); do not add dependencies without discussion. Never hardcode a signing secret or store a plaintext password, refresh token, or signing key in SQLite.
+- Hold access tokens in frontend memory only. Protect any persisted refresh token and JWT signing key with Windows-protected storage (prefer DPAPI through a narrowly scoped native/Tauri integration). Do not use LocalStorage or sessionStorage for credentials.
+- Authentication UI, validation messages, permission errors, setup, user management, and session controls must be Arabic and RTL. Internal identifiers and role/permission keys may be English.
+
+## Authorization model
+
+Define a centralized, explicit permission catalog in the core. At minimum cover:
+
+- `dashboard.view`, `reports.view`, `accounts.view`
+- create/list/edit/void permissions for sales, purchases, wastage, expenses, funding, withdrawals, liabilities, and liability payments
+- `cash.view`, `cash.close`
+- `settings.view`, `settings.edit`, `backup.create`, `backup.restore`
+- `users.view`, `users.manage`, `security_audit.view`, `sessions.revoke`
+
+Map each command in `src-core/index.js` to its required permission. Commands without an explicit permission declaration must fail closed once authentication is enabled. Enforce authorization in the shared core command path for the development bridge, Tauri sidecar, and CLI. Denied commands must perform no business writes.
+
+The unauthenticated command surface is limited to checking first-run setup state, creating the first owner when no user exists, login, and the minimum token refresh/logout operations needed to establish or end a session. Validate these commands separately and do not expose a generic unauthenticated bypass.
+
+The scheduled automatic-backup task is a pre-existing non-interactive system operation and must continue to work without an interactive user login. Design a narrowly scoped trusted system invocation for only the scheduled-backup operation. Do not use a client-supplied boolean, role name, or arbitrary CLI payload as proof of system authority; do not create a general-purpose authorization bypass. Resolve and test this boundary before enforcing authentication on all commands.
+
+## Proposed SQLite additions
+
+Add safe migrations that preserve existing accounting data and support existing installations:
+
+### `users`
+
+- `id` primary key
+- unique normalized `username`
+- `display_name`
+- `password_hash` and per-user `password_salt` (or an equivalent versioned encoded hash)
+- `role` constrained to the approved role identifiers
+- `is_active`
+- `failed_login_attempts`, `locked_until`
+- `last_login_at`, `created_at`, `updated_at`
+
+The database must always retain at least one active owner. Prevent deleting, deactivating, or demoting the last active owner.
+
+### `refresh_tokens`
+
+- `id`, `user_id` foreign key
+- `token_hash` only (never the raw refresh token)
+- `expires_at`, `revoked_at`, `created_at`, `last_used_at`
+- session/family identifier needed to detect refresh-token reuse and revoke the affected token family
+
+### `auth_audit_log`
+
+- `id`, nullable `user_id`, `event_type`, `occurred_at`, `success`, `status`, `message_ar`, `metadata_json`
+- indexes by timestamp, user, and event type as appropriate
+- no passwords, password hashes, JWTs, refresh tokens, raw command payloads, or financial payload data in audit metadata
+
+Keep this security audit trail distinct from `process_log`. It is not a financial report and must never affect journal entries, balances, or accounting calculations. Schema migrations must be transactional and tested against a pre-auth database.
+
+## Token and session requirements
+
+- Access JWTs must be signed and validated in the core, with a fixed algorithm (no algorithm negotiation), issuer/audience checks, expiration checks, and claims limited to what is needed (user ID, issue/expiry time, token ID, and token type).
+- Do not trust role or permission claims from an old token as authoritative. Load the active user/role or otherwise enforce immediate revocation/role-change behavior.
+- Refresh tokens must be random, high entropy, stored only as a cryptographic hash, rotated after successful refresh, and revocable. Detect reuse of a rotated token and revoke its session family.
+- Logout revokes the refresh token. Owner session management can revoke a user's sessions. Password changes and user deactivation revoke that user's active refresh sessions.
+- Expired, malformed, tampered, revoked, inactive-user, and insufficient-permission cases return stable error codes with Arabic user-facing messages.
+- Restoring a database backup must not leave pre-restore sessions usable: require re-authentication and revoke/invalidate sessions as part of the restore flow or its immediate safe completion step.
+
+## Suggested project structure
+
+```text
+src/
+├── auth/
+│   ├── authStore.js          # in-memory access-token/user state
+│   ├── authGuard.js           # route and action usability guards
+│   └── permissions.js         # UI-side permission labels/helpers
+├── views/
+│   ├── LoginView.vue
+│   ├── FirstRunSetupView.vue
+│   └── UsersView.vue
+└── i18n/ar.js                # all visible authentication strings in Arabic
+
+src-core/
+├── auth/
+│   ├── jwt.js
+│   ├── password.js
+│   ├── permissions.js
+│   └── session.js
+├── services/
+│   ├── auth.js
+│   ├── users.js
+│   └── auth-audit.js
+└── db/                       # schema and safe migration
+
+src-tauri/                    # narrowly scoped Windows-protected secret storage if required
+
+tests/
+├── auth-setup.test.mjs
+├── auth-login.test.mjs
+├── auth-refresh.test.mjs
+├── auth-lockout.test.mjs
+├── authorization.test.mjs
+├── auth-audit.test.mjs
+└── auth-migration.test.mjs
+```
+
+This is a proposed layout; follow the repository's existing structure if it differs, without mixing authentication logic into Vue components.
+
+## Development phases
+
+1. **Threat model and foundation:** document the local-desktop security boundary; settle protected key/refresh-token storage and the trusted scheduled-backup invocation; add transactional schema migrations and permission catalog.
+2. **First-run and credentials:** first-owner setup, password hashing/verification, login, lockout, Arabic setup/login/logout UI.
+3. **JWT sessions:** access JWT issue/validation, refresh rotation/reuse detection/revocation, in-memory frontend token handling and protected refresh-token persistence.
+4. **Core authorization:** command-to-permission map, fail-closed enforcement, role changes/deactivation, backup/restore and scheduled backup integration.
+5. **User and session management:** Arabic owner-only user administration, password changes, session revocation, last-active-owner protection.
+6. **Security audit and integration:** persistent security events, Arabic audit UI for owner, process-log privacy checks, backup/restore and accounting-module integration.
+7. **Verification:** full auth/authorization suite, all existing tests, Windows Tauri build and manual Arabic RTL smoke tests. Do not proceed between phases until the current phase is tested and reported.
+
+## Acceptance tests
+
+- First run creates an owner only through the setup flow; no default credentials exist; repeated/concurrent setup cannot create an unauthorized second initial owner.
+- Correct login succeeds; wrong passwords fail with a non-enumerating Arabic message; account locks at the configured threshold and unlocks after the lock duration.
+- Passwords are salted and hashed; no plaintext password, raw JWT, raw refresh token, or signing key is stored in SQLite, UI storage, process logs, or audit metadata.
+- A valid access JWT works before expiry; expired, malformed, tampered, wrong-issuer/audience, revoked, inactive-user, and wrong-token-type JWTs fail.
+- Refresh succeeds once, rotates the token, rejects reuse, and revokes the affected token family; logout and owner session revocation invalidate future refreshes.
+- A permission matrix test covers every role and every command category. Direct core/CLI requests cannot bypass UI restrictions; denied writes leave accounting tables, journal entries, inventory, and cash unchanged.
+- Owner can manage accounts/roles and review the security audit; accountant can perform permitted accounting work but cannot administer users or security settings; read-only user cannot mutate data or close cash.
+- The last active owner cannot be deleted, deactivated, or demoted.
+- Existing automatic backup works without an interactive login through only the narrowly authorized scheduled invocation; ordinary users cannot invoke that authority path.
+- Restoring a backup forces re-authentication and does not preserve usable pre-restore sessions.
+- Auth audit records login successes/failures, logout, password changes, account lockouts, user/role changes, session revocation, and authorization denials without secrets or raw payloads.
+- Authentication schema migration preserves all pre-existing accounting data; `npm test` and all existing accounting/backup/wastage/cash/process-log tests pass.
+- All authentication screens and messages are Arabic, RTL, and usable as the initial Windows application experience.
+
+## Open implementation decisions (must be resolved before coding the affected phase)
+
+- Confirm whether multiple accounts with the `المالك` role are allowed. Regardless of this decision, never permit removal or demotion of the last active owner.
+- Finalize and document the Windows DPAPI/Tauri mechanism for protecting the signing key and persisted refresh token. Do not silently fall back to plaintext storage.
+- Finalize a non-forgeable, narrowly scoped authorization mechanism for the scheduled backup process; do not weaken normal command authorization to accommodate it.

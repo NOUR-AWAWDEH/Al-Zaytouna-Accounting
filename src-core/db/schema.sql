@@ -342,3 +342,50 @@ CREATE TABLE IF NOT EXISTS process_log (
 );
 CREATE INDEX IF NOT EXISTS idx_process_log_time ON process_log(occurred_at);
 CREATE INDEX IF NOT EXISTS idx_process_log_level ON process_log(level, occurred_at);
+
+-- Local multi-user authentication. Password hashes and refresh-token hashes
+-- only; signing keys and raw refresh tokens never belong in SQLite.
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  display_name TEXT NOT NULL,
+  password_hash TEXT NOT NULL,
+  password_salt TEXT NOT NULL,
+  password_version INTEGER NOT NULL DEFAULT 1,
+  role TEXT NOT NULL CHECK (role IN ('owner', 'accountant', 'read_only')),
+  is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+  failed_login_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
+  locked_until TEXT,
+  auth_version INTEGER NOT NULL DEFAULT 0 CHECK (auth_version >= 0),
+  last_login_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_users_role_active ON users(role, is_active);
+
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  family_id TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  last_used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user ON refresh_tokens(user_id, revoked_at);
+CREATE INDEX IF NOT EXISTS idx_refresh_tokens_family ON refresh_tokens(family_id, revoked_at);
+
+CREATE TABLE IF NOT EXISTS auth_audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  event_type TEXT NOT NULL,
+  occurred_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  success INTEGER NOT NULL CHECK (success IN (0, 1)),
+  status TEXT NOT NULL DEFAULT '',
+  message_ar TEXT NOT NULL DEFAULT '',
+  metadata_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_auth_audit_time ON auth_audit_log(occurred_at, id);
+CREATE INDEX IF NOT EXISTS idx_auth_audit_user ON auth_audit_log(user_id, occurred_at);
+CREATE INDEX IF NOT EXISTS idx_auth_audit_event ON auth_audit_log(event_type, occurred_at);

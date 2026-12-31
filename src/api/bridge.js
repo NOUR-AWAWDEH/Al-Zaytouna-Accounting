@@ -2,9 +2,31 @@
 // All financial logic stays in src-core; this module only transports commands and payloads.
 
 import { invoke as tauriCoreInvoke } from '@tauri-apps/api/core';
+import { authState, clearAuthState, setAuthState } from '../auth/state.js';
+import { createSessionStore } from '../auth/sessionStore.js';
 
 const DEV_BRIDGE_URL = 'http://127.0.0.1:47821/api';
 const PROXY_BRIDGE_URL = '/api';
+let developmentRefreshToken = '';
+let refreshingSession = null;
+const sessionStore = createSessionStore({
+  read: async () => {
+    if (isTauri()) {
+      try { return await tauriInvoke('auth_refresh_token_get'); } catch { return null; }
+    }
+    return developmentRefreshToken || null;
+  },
+  write: async (token) => {
+    if (isTauri()) return tauriInvoke('auth_refresh_token_set', { token });
+    developmentRefreshToken = token || '';
+  },
+  clear: async () => {
+    if (isTauri()) {
+      try { await tauriInvoke('auth_refresh_token_clear'); } catch { /* clear memory even if storage is unavailable */ }
+    }
+    developmentRefreshToken = '';
+  },
+});
 
 export function isTauri() {
   if (typeof window === 'undefined') return false;
@@ -50,20 +72,28 @@ function unwrapResponse(raw) {
   return parsed;
 }
 
-async function invokeTauri(command, payload) {
+async function invokeTauri(command, payload, accessToken = '') {
   const raw = await tauriInvoke('db_call', {
-    payload: JSON.stringify({ command, payload }),
+    payload: JSON.stringify({
+      command,
+      payload,
+      ...(accessToken ? { auth: { access_token: accessToken } } : {}),
+    }),
   });
   return unwrapResponse(raw);
 }
 
-async function postHttp(url, command, payload) {
+async function postHttp(url, command, payload, accessToken = '') {
   let response;
   try {
     response = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ command, payload }),
+      body: JSON.stringify({
+        command,
+        payload,
+        ...(accessToken ? { auth: { access_token: accessToken } } : {}),
+      }),
     });
   } catch {
     const netErr = new Error('تعذّر الوصول إلى خدمة قاعدة البيانات المحلية');
@@ -96,10 +126,16 @@ async function postHttp(url, command, payload) {
  * Executes an accounting command through Tauri IPC or the local dev bridge.
  * Resolves with `data` on success; throws Error(message_ar) on failure.
  */
-export async function call(command, payload = {}) {
+function publicAuthData(data) {
+  const { access_token, refresh_token, ...visible } = data || {};
+  setAuthState({ access_token, user: visible.user, permissions: visible.permissions });
+  return visible;
+}
+
+async function transport(command, payload, accessToken = '') {
   if (isTauri()) {
     try {
-      return await invokeTauri(command, payload);
+      return await invokeTauri(command, payload, accessToken);
     } catch (err) {
       if (err?.isApiError) throw err;
       const wrapped = new Error(extractMessageAr(err));
@@ -109,18 +145,81 @@ export async function call(command, payload = {}) {
   }
 
   try {
-    return await postHttp(PROXY_BRIDGE_URL, command, payload);
+    return await postHttp(PROXY_BRIDGE_URL, command, payload, accessToken);
   } catch (err) {
     // Fallback to direct bridge URL only for transport/proxy failures — never for business errors.
     if (err?.isNetworkError) {
       try {
-        return await postHttp(DEV_BRIDGE_URL, command, payload);
+        return await postHttp(DEV_BRIDGE_URL, command, payload, accessToken);
       } catch (directErr) {
         if (directErr?.isApiError) throw directErr;
         throw new Error('تعذّر الاتصال بقاعدة البيانات المحلية. تأكد من تشغيل خدمة النظام المحلية.');
       }
     }
     throw err;
+  }
+}
+
+async function refreshStoredSession() {
+  if (refreshingSession) return refreshingSession;
+  refreshingSession = (async () => {
+    const token = await sessionStore.read();
+    if (!token) {
+      clearAuthState();
+      return false;
+    }
+    try {
+      const data = await transport('auth_refresh', { refresh_token: token });
+      await sessionStore.write(data.refresh_token);
+      publicAuthData(data);
+      return true;
+    } catch {
+      await sessionStore.clear();
+      clearAuthState();
+      return false;
+    } finally {
+      refreshingSession = null;
+    }
+  })();
+  return refreshingSession;
+}
+
+/** Restores a desktop session from OS-protected storage (dev bridge is memory-only). */
+export async function restoreSession() {
+  return refreshStoredSession();
+}
+
+export async function call(command, payload = {}) {
+  const authCommands = new Set([
+    'auth_setup_status', 'auth_create_initial_owner', 'auth_login', 'auth_refresh', 'auth_logout',
+  ]);
+  let requestPayload = payload || {};
+  if (command === 'auth_logout') {
+    requestPayload = { ...requestPayload, refresh_token: requestPayload.refresh_token || await sessionStore.read() };
+  }
+  try {
+    const result = await transport(command, requestPayload, authCommands.has(command) ? '' : authState.accessToken);
+    if (['auth_create_initial_owner', 'auth_login', 'auth_refresh'].includes(command)) {
+      await sessionStore.write(result.refresh_token);
+      return publicAuthData(result);
+    }
+    if (command === 'auth_logout') {
+      await sessionStore.clear();
+      clearAuthState();
+    }
+    if (command === 'change_password') {
+      await sessionStore.clear();
+      clearAuthState();
+    }
+    return result;
+  } catch (error) {
+    if (error?.code === 'AUTH_REQUIRED' && authState.accessToken && !authCommands.has(command)) {
+      const refreshed = await refreshStoredSession();
+      if (refreshed) {
+        return transport(command, requestPayload, authState.accessToken);
+      }
+    }
+    throw error;
   }
 }
 

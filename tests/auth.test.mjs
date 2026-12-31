@@ -1,0 +1,174 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  executeCommandRaw, makeTempContext, createSystem,
+} from './helpers.mjs';
+import { issueAccessToken, verifyAccessToken, authTokenConstants } from '../src-core/auth/jwt.js';
+
+const OWNER = {
+  username: 'owner-one',
+  display_name: 'المالك الأول',
+  password: 'a-strong-password-123',
+};
+
+function command(dbPath, name, payload = {}, accessToken = '') {
+  return executeCommandRaw(dbPath, name, payload, { accessToken });
+}
+
+function setupOwner(dbPath, owner = OWNER) {
+  const result = command(dbPath, 'auth_create_initial_owner', owner);
+  assert.equal(result.ok, true, result.error?.message_ar);
+  return result.data;
+}
+
+describe('Local authentication and role authorization', () => {
+  it('creates exactly the first owner through the setup command and rejects a second setup', (t) => {
+    const ctx = makeTempContext(t);
+    const dbPath = ctx.path('auth-first-run.sqlite');
+    assert.deepEqual(command(dbPath, 'auth_setup_status').data, { needs_setup: true });
+    const created = setupOwner(dbPath);
+    assert.equal(created.user.role, 'owner');
+    assert.ok(created.access_token);
+    assert.ok(created.refresh_token);
+    assert.deepEqual(command(dbPath, 'auth_setup_status').data, { needs_setup: false });
+    const second = command(dbPath, 'auth_create_initial_owner', {
+      ...OWNER,
+      username: 'owner-two',
+    });
+    assert.equal(second.ok, false);
+    assert.equal(second.error.code, 'OWNER_ALREADY_EXISTS');
+    assert.equal(command(dbPath, 'list_users', {}, created.access_token).data.length, 1);
+  });
+
+  it('hashes credentials and uses generic errors with persisted lockout after five failures', (t) => {
+    const ctx = makeTempContext(t);
+    const dbPath = ctx.path('auth-lockout.sqlite');
+    setupOwner(dbPath);
+    const sys = ctx.open('auth-lockout.sqlite');
+    const stored = sys.rawDb.prepare('SELECT password_hash, password_salt FROM users').get();
+    assert.notEqual(stored.password_hash, OWNER.password);
+    assert.match(stored.password_hash, /^[\da-f]{128}$/);
+    assert.match(stored.password_salt, /^[\da-f]{32}$/);
+    sys.close();
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const failed = command(dbPath, 'auth_login', { username: OWNER.username, password: 'wrong-password' });
+      assert.equal(failed.ok, false);
+      assert.match(failed.error.message_ar, /اسم المستخدم أو كلمة المرور غير صحيحة/);
+    }
+    const locked = command(dbPath, 'auth_login', OWNER);
+    assert.equal(locked.ok, false);
+    assert.equal(locked.error.code, 'INVALID_CREDENTIALS');
+
+    const auditSys = ctx.open('auth-lockout.sqlite');
+    const audit = auditSys.rawDb.prepare('SELECT * FROM auth_audit_log ORDER BY id').all();
+    assert.ok(audit.some((row) => row.event_type === 'account_locked'));
+    assert.ok(Date.parse(auditSys.rawDb.prepare('SELECT locked_until FROM users').get().locked_until) > Date.now());
+    assert.ok(audit.every((row) => !row.metadata_json.includes(OWNER.password)));
+    auditSys.close();
+  });
+
+  it('issues expiring signed access tokens and rejects tampering', (t) => {
+    const ctx = makeTempContext(t);
+    const dbPath = ctx.path('auth-jwt.sqlite');
+    const session = setupOwner(dbPath);
+    const sys = ctx.open('auth-jwt.sqlite');
+    const user = sys.rawDb.prepare('SELECT * FROM users WHERE id = ?').get(session.user.id);
+    const token = issueAccessToken(user, 1000);
+    assert.equal(verifyAccessToken(token, 1001).userId, session.user.id);
+    assert.throws(() => verifyAccessToken(token, 1000 + authTokenConstants.accessTtlSeconds + 1), { code: 'AUTH_REQUIRED' });
+    const parts = token.split('.');
+    parts[2] = `${parts[2][0] === 'a' ? 'b' : 'a'}${parts[2].slice(1)}`;
+    assert.throws(() => verifyAccessToken(parts.join('.'), 1001), { code: 'AUTH_REQUIRED' });
+  });
+
+  it('rotates refresh tokens and revokes a token family after reuse', (t) => {
+    const ctx = makeTempContext(t);
+    const dbPath = ctx.path('auth-refresh.sqlite');
+    const first = setupOwner(dbPath);
+    const rotated = command(dbPath, 'auth_refresh', { refresh_token: first.refresh_token });
+    assert.equal(rotated.ok, true, rotated.error?.message_ar);
+    assert.notEqual(rotated.data.refresh_token, first.refresh_token);
+
+    const replay = command(dbPath, 'auth_refresh', { refresh_token: first.refresh_token });
+    assert.equal(replay.ok, false);
+    assert.equal(replay.error.code, 'INVALID_REFRESH_TOKEN');
+    const afterReplay = command(dbPath, 'auth_refresh', { refresh_token: rotated.data.refresh_token });
+    assert.equal(afterReplay.ok, false);
+  });
+
+  it('enforces role permissions in the core and rejects denied writes without side effects', (t) => {
+    const ctx = makeTempContext(t);
+    const dbPath = ctx.path('auth-permissions.sqlite');
+    const owner = setupOwner(dbPath);
+    const accountant = command(dbPath, 'create_user', {
+      username: 'accountant-one',
+      display_name: 'محاسب',
+      password: 'another-strong-password-123',
+      role: 'accountant',
+    }, owner.access_token);
+    const reader = command(dbPath, 'create_user', {
+      username: 'reader-one',
+      display_name: 'قارئ',
+      password: 'read-only-strong-password',
+      role: 'read_only',
+    }, owner.access_token);
+    assert.equal(accountant.ok, true);
+    assert.equal(reader.ok, true);
+    const readerSession = command(dbPath, 'auth_login', {
+      username: 'reader-one',
+      password: 'read-only-strong-password',
+    });
+    const before = ctx.open('auth-permissions.sqlite');
+    const countBefore = Number(before.rawDb.prepare('SELECT COUNT(*) AS count FROM sales').get().count);
+    before.close();
+
+    const denied = command(dbPath, 'create_sale', {
+      date: '2026-03-01', amount: 1000, payment_method: 'cash',
+    }, readerSession.data.access_token);
+    assert.equal(denied.ok, false);
+    assert.equal(denied.error.code, 'PERMISSION_DENIED');
+    const after = ctx.open('auth-permissions.sqlite');
+    const countAfter = Number(after.rawDb.prepare('SELECT COUNT(*) AS count FROM sales').get().count);
+    after.close();
+    assert.equal(countAfter, countBefore);
+
+    const accountSession = command(dbPath, 'auth_login', {
+      username: 'accountant-one',
+      password: 'another-strong-password-123',
+    });
+    const forbiddenSettings = command(dbPath, 'get_settings', {}, accountSession.data.access_token);
+    assert.equal(forbiddenSettings.ok, false);
+    assert.equal(forbiddenSettings.error.code, 'PERMISSION_DENIED');
+    const allowedSale = command(dbPath, 'create_sale', {
+      date: '2026-03-01', amount: 1000, payment_method: 'cash',
+    }, accountSession.data.access_token);
+    assert.equal(allowedSale.ok, true, allowedSale.error?.message_ar);
+  });
+
+  it('prevents disabling or demoting the last active owner', (t) => {
+    const ctx = makeTempContext(t);
+    const dbPath = ctx.path('auth-last-owner.sqlite');
+    const owner = setupOwner(dbPath);
+    const user = command(dbPath, 'list_users', {}, owner.access_token).data[0];
+    const result = command(dbPath, 'update_user', {
+      id: user.id,
+      display_name: user.display_name,
+      role: 'accountant',
+      is_active: true,
+    }, owner.access_token);
+    assert.equal(result.ok, false);
+    assert.equal(result.error.code, 'LAST_ACTIVE_OWNER');
+  });
+
+  it('does not accept caller-supplied internal backup authority markers', (t) => {
+    const ctx = makeTempContext(t);
+    const dbPath = ctx.path('auth-internal-command.sqlite');
+    setupOwner(dbPath);
+    const result = executeCommandRaw(dbPath, 'run_scheduled_backup', {}, {
+      internalInvocation: 'scheduled-backup',
+    });
+    assert.equal(result.ok, false);
+    assert.equal(result.error.code, 'AUTH_REQUIRED');
+  });
+});

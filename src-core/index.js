@@ -16,6 +16,8 @@ import * as settings from './services/settings.js';
 import * as backup from './services/backup.js';
 import * as autoBackup from './services/auto-backup.js';
 import * as processLog from './services/log.js';
+import * as auth from './services/auth.js';
+import { commandPermissionGroups, roleCanRun } from './auth/permissions.js';
 
 /**
  * Creates the complete accounting system bound to one local SQLite database.
@@ -124,6 +126,7 @@ export function createSystem(dbPath) {
       try {
         const result = backup.restoreBackupFile(backupPath, dbPath);
         db = openDatabase(dbPath);
+        auth.invalidateAllSessions(db);
         return result;
       } catch (error) {
         db = openDatabase(dbPath);
@@ -135,6 +138,22 @@ export function createSystem(dbPath) {
     listProcessLog: (filters) => processLog.listProcessLog(db, filters),
     clearProcessLog: () => processLog.clearProcessLog(db),
     logEvent: (event) => processLog.logEvent(db, event),
+
+    // Local authentication, user administration, and security audit.
+    getAuthSetupStatus: () => auth.getAuthSetupStatus(db),
+    createInitialOwner: (data) => auth.createInitialOwner(db, data),
+    authLogin: (data) => auth.login(db, data),
+    refreshSession: (token) => auth.refreshSession(db, token),
+    logout: (token) => auth.logout(db, token),
+    authenticate: (token) => auth.authenticate(db, token),
+    recordAuthorizationDenied: (user, command) => auth.recordAuthorizationDenied(db, user, command),
+    listUsers: () => auth.listUsers(db),
+    createUser: (data) => auth.createUser(db, data),
+    updateUser: (data) => auth.updateUser(db, data),
+    changePassword: (userId, data) => auth.changePassword(db, userId, data),
+    revokeUserSessions: (userId) => auth.revokeUserSessions(db, userId),
+    listAuthAudit: (filters) => auth.listAuthAudit(db, filters),
+    invalidateAllSessions: () => auth.invalidateAllSessions(db),
   };
 
   return api;
@@ -208,19 +227,34 @@ const COMMAND_MAP = Object.freeze({
   create_backup: (sys, p) => sys.createBackup(p.destination_path),
   validate_backup: (sys, p) => sys.validateBackup(p.backup_path),
   restore_backup: (sys, p) => sys.restoreBackup(p.backup_path),
-  run_scheduled_backup: (sys, p) => sys.runScheduledBackup({ now: p?.now, folder: p?.folder }),
+  run_scheduled_backup: (sys, p, _user, context) => sys.runScheduledBackup(
+    context.internalInvocation === SCHEDULED_BACKUP_INVOCATION ? { now: p?.now, folder: p?.folder } : {},
+  ),
   set_auto_backup_enabled: (sys, p) => sys.setAutoBackupEnabled(p?.enabled),
   get_auto_backup_status: (sys) => sys.getAutoBackupStatus(),
 
   list_process_log: (sys, p) => sys.listProcessLog(p),
   get_process_log: (sys, p) => sys.listProcessLog(p),
   clear_process_log: (sys) => sys.clearProcessLog(),
+
+  auth_setup_status: (sys) => sys.getAuthSetupStatus(),
+  auth_create_initial_owner: (sys, p) => sys.createInitialOwner(p),
+  auth_login: (sys, p) => sys.authLogin(p),
+  auth_refresh: (sys, p) => sys.refreshSession(p?.refresh_token),
+  auth_logout: (sys, p) => sys.logout(p?.refresh_token),
+  list_users: (sys) => sys.listUsers(),
+  create_user: (sys, p) => sys.createUser(p),
+  update_user: (sys, p) => sys.updateUser(p),
+  change_password: (sys, p, user) => sys.changePassword(user.id, p),
+  revoke_user_sessions: (sys, p) => sys.revokeUserSessions(p.user_id),
+  list_auth_audit: (sys, p) => sys.listAuthAudit(p),
 });
 
 // Commands that are useful as operational audit events even when they succeed.
 const AUDIT_SUCCESS_COMMANDS = new Set([
   'create_backup', 'restore_backup', 'run_scheduled_backup', 'set_auto_backup_enabled', 'clear_process_log',
 ]);
+const SCHEDULED_BACKUP_INVOCATION = Symbol('scheduled-backup-invocation');
 
 function errorDetails(error) {
   return {
@@ -229,7 +263,7 @@ function errorDetails(error) {
   };
 }
 
-export function executeCommand(dbPath, command, payload = {}) {
+function dispatchCommand(dbPath, command, payload = {}, context = {}) {
   const sys = createSystem(dbPath);
   try {
     const handler = COMMAND_MAP[command];
@@ -238,7 +272,30 @@ export function executeCommand(dbPath, command, payload = {}) {
       try { sys.logEvent({ level: 'error', source: 'core', command: String(command ?? ''), status: err.code, message_ar: err.messageAr, details: { command } }); } catch { /* ignore */ }
       throw err;
     }
-    const data = handler(sys, payload ?? {});
+    const request = payload ?? {};
+    let authUser = null;
+    const isPublicAuth = commandPermissionGroups.authCommands.has(command);
+    const trustedScheduledBackup = command === 'run_scheduled_backup'
+      && context.internalInvocation === SCHEDULED_BACKUP_INVOCATION;
+    if (command === 'auth_setup_status') {
+      // This response reveals only whether first-run setup is required.
+    } else if (command === 'auth_create_initial_owner') {
+      if (!sys.getAuthSetupStatus().needs_setup) {
+        throw new AppError('OWNER_ALREADY_EXISTS', 'تم إعداد النظام مسبقاً؛ لا يمكن إنشاء مالك أول مرة أخرى');
+      }
+    } else if (command === 'auth_login' && sys.getAuthSetupStatus().needs_setup) {
+      throw new AppError('AUTH_SETUP_REQUIRED', 'يجب إنشاء حساب المالك الأول قبل تسجيل الدخول');
+    } else if (!isPublicAuth && !trustedScheduledBackup) {
+      if (sys.getAuthSetupStatus().needs_setup) {
+        throw new AppError('AUTH_SETUP_REQUIRED', 'يجب إنشاء حساب المالك أولاً قبل استخدام النظام');
+      }
+      authUser = sys.authenticate(context.accessToken);
+      if (!roleCanRun(authUser.role, command)) {
+        try { sys.recordAuthorizationDenied(authUser, command); } catch { /* audit is best effort */ }
+        throw new AppError('PERMISSION_DENIED', 'ليس لديك صلاحية لتنفيذ هذه العملية');
+      }
+    }
+    const data = handler(sys, request, authUser, context);
     if (AUDIT_SUCCESS_COMMANDS.has(command)) {
       try {
         sys.logEvent({
@@ -275,6 +332,21 @@ export function executeCommand(dbPath, command, payload = {}) {
   } finally {
     try { sys.close(); } catch { /* ignore */ }
   }
+}
+
+export function executeCommand(dbPath, command, payload = {}, context = {}) {
+  // Public request context carries authentication only; internal privilege
+  // markers are never accepted from a CLI/IPC payload.
+  return dispatchCommand(dbPath, command, payload, {
+    accessToken: context?.accessToken,
+  });
+}
+
+/** Narrow internal entry point used only by the scheduled-backup script. */
+export function executeScheduledBackup(dbPath, payload = {}) {
+  return dispatchCommand(dbPath, 'run_scheduled_backup', payload, {
+    internalInvocation: SCHEDULED_BACKUP_INVOCATION,
+  });
 }
 
 export { getSetting, setSetting };

@@ -7,7 +7,7 @@
 // Arabic Settings screen.
 // Usage: node auto-backup.mjs [--db <path>] [--now <ISO datetime>]
 // Never uses network access.
-import { executeCommand } from './index.js';
+import { executeScheduledBackup } from './index.js';
 import { defaultDbPath } from './db/paths.js';
 
 const args = process.argv.slice(2);
@@ -20,6 +20,6 @@ const dbPath = getArg('--db') || process.env.AZ_DB_PATH || defaultDbPath();
 const now = getArg('--now');
 const payload = now ? { now } : {};
 
-const result = executeCommand(dbPath, 'run_scheduled_backup', payload);
+const result = executeScheduledBackup(dbPath, payload);
 process.stdout.write(`${JSON.stringify(result)}\n`);
 process.exitCode = result.ok ? 0 : 1;

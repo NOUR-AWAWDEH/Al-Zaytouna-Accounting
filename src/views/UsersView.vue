@@ -1,0 +1,201 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue';
+import { call } from '../api/bridge.js';
+import { authState } from '../auth/state.js';
+import { ar } from '../i18n/ar.js';
+import { notifyError, notifySuccess } from '../stores/app.js';
+import PageHeader from '../components/PageHeader.vue';
+
+const timestampFormatter = new Intl.DateTimeFormat('ar', { dateStyle: 'medium', timeStyle: 'short' });
+const users = ref([]);
+const auditRows = ref([]);
+const loading = ref(false);
+const saving = ref(false);
+const form = ref({ username: '', display_name: '', password: '', role: 'accountant' });
+const roleOptions = computed(() => [
+  { value: 'owner', label: ar.auth.owner },
+  { value: 'accountant', label: ar.auth.accountant },
+  { value: 'read_only', label: ar.auth.readOnly },
+]);
+
+async function loadUsers() {
+  loading.value = true;
+  try {
+    [users.value, auditRows.value] = await Promise.all([
+      call('list_users'),
+      call('list_auth_audit', { limit: 100 }),
+    ]);
+  } catch (error) {
+    notifyError(error);
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function addUser() {
+  saving.value = true;
+  try {
+    await call('create_user', form.value);
+    form.value = { username: '', display_name: '', password: '', role: 'accountant' };
+    notifySuccess(ar.auth.userCreated);
+    await loadUsers();
+  } catch (error) {
+    notifyError(error);
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function setUserStatus(user, active) {
+  try {
+    await call('update_user', {
+      id: user.id,
+      display_name: user.display_name,
+      role: user.role,
+      is_active: active,
+    });
+    notifySuccess(ar.auth.userUpdated);
+    await loadUsers();
+  } catch (error) {
+    notifyError(error);
+  }
+}
+
+async function setUserRole(user, role) {
+  try {
+    await call('update_user', {
+      id: user.id,
+      display_name: user.display_name,
+      role,
+      is_active: user.is_active,
+    });
+    notifySuccess(ar.auth.userUpdated);
+    await loadUsers();
+  } catch (error) {
+    notifyError(error);
+    await loadUsers();
+  }
+}
+
+async function revokeSessions(user) {
+  try {
+    await call('revoke_user_sessions', { user_id: user.id });
+    notifySuccess(ar.auth.sessionsRevoked);
+  } catch (error) {
+    notifyError(error);
+  }
+}
+
+function formatLastLogin(timestamp) {
+  if (!timestamp) return ar.auth.neverLoggedIn;
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? '—' : timestampFormatter.format(date);
+}
+function auditEventLabel(eventType) {
+  return ar.auth.auditEventLabels[eventType] || ar.auth.genericAuditEvent;
+}
+
+onMounted(loadUsers);
+</script>
+
+<template>
+  <div class="view-stack">
+    <PageHeader :title="ar.auth.usersTitle" :subtitle="ar.auth.usersSubtitle" />
+
+    <section class="panel">
+      <div class="panel-header"><h3>{{ ar.auth.createUser }}</h3></div>
+      <form class="auth-user-form" @submit.prevent="addUser">
+        <label class="form-field">
+          <span>{{ ar.auth.username }}</span>
+          <input v-model.trim="form.username" required minlength="3" maxlength="64" autocomplete="off">
+        </label>
+        <label class="form-field">
+          <span>{{ ar.auth.displayName }}</span>
+          <input v-model.trim="form.display_name" required maxlength="100">
+        </label>
+        <label class="form-field">
+          <span>{{ ar.auth.password }}</span>
+          <input v-model="form.password" type="password" required minlength="10" maxlength="1024" autocomplete="new-password">
+        </label>
+        <label class="form-field">
+          <span>{{ ar.auth.role }}</span>
+          <select v-model="form.role">
+            <option v-for="role in roleOptions" :key="role.value" :value="role.value">{{ role.label }}</option>
+          </select>
+        </label>
+        <button class="btn btn-primary" type="submit" :disabled="saving">
+          {{ saving ? ar.messages.loading : ar.auth.createUser }}
+        </button>
+      </form>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header"><h3>{{ ar.auth.usersTitle }}</h3></div>
+      <div v-if="loading" class="empty-state">{{ ar.messages.loading }}</div>
+      <div v-else-if="!users.length" class="empty-state">{{ ar.auth.noUsers }}</div>
+      <div v-else class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>{{ ar.auth.username }}</th>
+              <th>{{ ar.auth.displayName }}</th>
+              <th>{{ ar.auth.role }}</th>
+              <th>{{ ar.auth.status }}</th>
+              <th>{{ ar.auth.lastLogin }}</th>
+              <th>{{ ar.auth.actions }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="user in users" :key="user.id">
+              <td>{{ user.username }}</td>
+              <td>{{ user.display_name }}</td>
+              <td>
+                <select :value="user.role" :disabled="!user.is_active" @change="setUserRole(user, $event.target.value)">
+                  <option v-for="role in roleOptions" :key="role.value" :value="role.value">{{ role.label }}</option>
+                </select>
+              </td>
+              <td>{{ user.is_active ? ar.auth.active : ar.auth.inactive }}</td>
+              <td>{{ formatLastLogin(user.last_login_at) }}</td>
+              <td class="table-actions">
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline"
+                  :disabled="user.id === authState.user?.id && user.is_active"
+                  @click="setUserStatus(user, !user.is_active)"
+                >{{ user.is_active ? ar.auth.deactivate : ar.auth.activate }}</button>
+                <button type="button" class="btn btn-sm btn-outline" @click="revokeSessions(user)">
+                  {{ ar.auth.revokeSessions }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header"><h3>{{ ar.auth.auditTitle }}</h3></div>
+      <div v-if="!auditRows.length" class="empty-state">{{ ar.messages.emptyTable }}</div>
+      <div v-else class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>{{ ar.fields.date }}</th>
+              <th>{{ ar.auth.actions }}</th>
+              <th>{{ ar.auth.status }}</th>
+              <th>{{ ar.fields.notes }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="event in auditRows" :key="event.id">
+              <td>{{ formatLastLogin(event.occurred_at) }}</td>
+              <td>{{ auditEventLabel(event.event_type) }}</td>
+              <td>{{ event.success ? ar.auth.active : ar.auth.inactive }}</td>
+              <td>{{ event.message_ar }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</template>

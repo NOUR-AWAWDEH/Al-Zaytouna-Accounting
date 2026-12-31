@@ -4,9 +4,14 @@
 import { createServer } from 'node:http';
 import { executeCommand } from '../src-core/index.js';
 import { defaultDbPath } from '../src-core/db/paths.js';
+import { randomBytes } from 'node:crypto';
 
 const PORT = Number(process.env.AZ_BRIDGE_PORT || 47821);
 const DB_PATH = process.env.AZ_DB_PATH || defaultDbPath();
+// The development bridge is a single long-lived process. Its ephemeral key
+// keeps local dev sessions stable while it runs; restarting it signs everyone
+// out. Production desktop keys are provided by the Tauri DPAPI adapter.
+process.env.AZ_AUTH_SIGNING_KEY ||= randomBytes(32).toString('hex');
 
 function send(res, status, body) {
   res.writeHead(status, {
@@ -29,8 +34,10 @@ const server = createServer(async (req, res) => {
   let body = '';
   try {
     for await (const chunk of req) body += chunk;
-    const { command, payload } = JSON.parse(body);
-    return send(res, 200, executeCommand(DB_PATH, command, payload));
+    const { command, payload, auth } = JSON.parse(body);
+    return send(res, 200, executeCommand(DB_PATH, command, payload, {
+      accessToken: auth?.access_token,
+    }));
   } catch (error) {
     return send(res, 400, { ok: false, error: { code: 'BAD_REQUEST', message_ar: `طلب غير صالح: ${error.message}` } });
   }

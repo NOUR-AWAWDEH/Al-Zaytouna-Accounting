@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ar } from './i18n/ar.js';
 import { formatDate, formatFullDate, todayIso } from './utils/format.js';
 import { call } from './api/bridge.js';
+import { authState } from './auth/state.js';
 import { appState, businessName, loadSettings, notifyInfo, setActiveModule, syncModuleFromHash } from './stores/app.js';
 import Sidebar from './components/Sidebar.vue';
 import Icon from './components/Icon.vue';
@@ -19,6 +20,10 @@ import CashView from './views/CashView.vue';
 import ReportsView from './views/ReportsView.vue';
 import AccountsView from './views/AccountsView.vue';
 import SettingsView from './views/SettingsView.vue';
+import AuthView from './views/AuthView.vue';
+import UsersView from './views/UsersView.vue';
+import PasswordChangeModal from './components/PasswordChangeModal.vue';
+import { restoreSession } from './api/bridge.js';
 
 const VIEW_COMPONENTS = {
   dashboard: DashboardView,
@@ -33,14 +38,26 @@ const VIEW_COMPONENTS = {
   reports: ReportsView,
   accounts: AccountsView,
   settings: SettingsView,
+  users: UsersView,
 };
 
 const viewNonce = ref(0);
 const reconnecting = ref(false);
+const authMode = ref('loading');
+const passwordModalOpen = ref(false);
 const todayFormatted = computed(() => formatFullDate(todayIso()));
 
-const currentView = computed(() => VIEW_COMPONENTS[appState.activeModule] || DashboardView);
-const activeNavItem = computed(() => ar.nav.find((item) => item.key === appState.activeModule) || ar.nav[0]);
+const visibleModules = computed(() => {
+  if (!authState.user) return [];
+  if (authState.user.role === 'owner') return ar.nav.map((item) => item.key);
+  if (authState.user.role === 'accountant') {
+    return ['dashboard', 'sales', 'purchases', 'wastage', 'expenses', 'funding', 'withdrawals', 'liabilities', 'cash', 'reports', 'accounts'];
+  }
+  return ['dashboard', 'reports', 'accounts'];
+});
+const currentModule = computed(() => visibleModules.value.includes(appState.activeModule) ? appState.activeModule : 'dashboard');
+const currentView = computed(() => VIEW_COMPONENTS[currentModule.value] || DashboardView);
+const activeNavItem = computed(() => ar.nav.find((item) => item.key === currentModule.value) || ar.nav[0]);
 
 watch(
   activeNavItem,
@@ -50,8 +67,78 @@ watch(
   { immediate: true },
 );
 
+watch(
+  () => authState.user,
+  (user) => {
+    if (!user && authMode.value === 'authenticated') {
+      authMode.value = 'login';
+      appState.settingsLoaded = false;
+    }
+  },
+);
+
 function onHashChange() {
   syncModuleFromHash();
+  if (authState.user && !visibleModules.value.includes(appState.activeModule)) setActiveModule('dashboard');
+}
+
+async function afterAuthentication() {
+  authMode.value = 'authenticated';
+  if (!visibleModules.value.includes(appState.activeModule)) setActiveModule('dashboard');
+  await loadSettings();
+  // Scheduled backup catch-up runs only after a local user has authenticated.
+  const result = await call('run_scheduled_backup', {}).catch(() => null);
+  if (result?.created) {
+    notifyInfo(ar.settingsView.autoBackupCreatedMsg);
+    await loadSettings().catch(() => {});
+  }
+  try {
+    const cashStatus = await call('get_cash_status', { date: todayIso() });
+    const earliestUnclosed = cashStatus?.earliest_unclosed_date;
+    if (earliestUnclosed && earliestUnclosed < todayIso()) {
+      notifyInfo(`${ar.cash.startupMissed} ${formatDate(earliestUnclosed)} — ${ar.cash.unclosedWarning}`);
+    }
+  } catch {
+    // Startup should remain usable if a non-critical cash status read fails.
+  }
+}
+
+async function initializeAuthentication() {
+  authMode.value = 'loading';
+  try {
+    const status = await call('auth_setup_status');
+    if (status.needs_setup) {
+      authMode.value = 'setup';
+      return;
+    }
+    if (await restoreSession()) {
+      await afterAuthentication();
+      return;
+    }
+    authMode.value = 'login';
+  } catch (error) {
+    appState.connectionError = error?.message || ar.messages.connectionBanner;
+    authMode.value = 'login';
+  }
+}
+
+async function logout() {
+  try {
+    await call('auth_logout');
+  } catch {
+    // Clear the local session even if revocation cannot reach SQLite.
+  }
+  authMode.value = 'login';
+  appState.settingsLoaded = false;
+  appState.connectionError = '';
+  setActiveModule('dashboard');
+}
+
+function passwordChanged() {
+  passwordModalOpen.value = false;
+  authMode.value = 'login';
+  appState.settingsLoaded = false;
+  notifyInfo(ar.auth.passwordChangeSuccess);
 }
 
 async function retryConnection() {
@@ -69,31 +156,7 @@ async function retryConnection() {
 
 onMounted(async () => {
   window.addEventListener('hashchange', onHashChange);
-  try {
-    await loadSettings();
-    // Scheduled daily backup catch-up: creates today's 13:00 backup if it
-    // is due and missing (e.g. the PC was off at 13:00). Failures are
-    // recorded in the database settings and shown in Settings; they must
-    // never block startup.
-    const result = await call('run_scheduled_backup', {});
-    if (result?.created) {
-      notifyInfo(ar.settingsView.autoBackupCreatedMsg);
-      await loadSettings().catch(() => {});
-    }
-    // Forgotten daily cash close: warn at startup when an earlier day with
-    // cash movements is still unclosed. Non-blocking, like the backup catch-up.
-    try {
-      const cashStatus = await call('get_cash_status', { date: todayIso() });
-      const earliestUnclosed = cashStatus?.earliest_unclosed_date;
-      if (earliestUnclosed && earliestUnclosed < todayIso()) {
-        notifyInfo(`${ar.cash.startupMissed} ${formatDate(earliestUnclosed)} — ${ar.cash.unclosedWarning}`);
-      }
-    } catch {
-      // The dashboard banner still surfaces unclosed days; never block startup.
-    }
-  } catch {
-    // The connection-error banner from loadSettings stays visible.
-  }
+  await initializeAuthentication();
 });
 
 onBeforeUnmount(() => {
@@ -102,8 +165,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="app-layout" dir="rtl">
-    <Sidebar :active="appState.activeModule" @navigate="setActiveModule" />
+  <AuthView v-if="authMode === 'setup' || authMode === 'login'" :mode="authMode" @authenticated="afterAuthentication" />
+  <div v-else-if="authMode === 'loading'" class="auth-loading" dir="rtl">{{ ar.messages.loading }}</div>
+  <div v-else class="app-layout" dir="rtl">
+    <Sidebar :active="currentModule" :role="authState.user?.role || 'read_only'" @navigate="setActiveModule" />
 
     <div class="app-main">
       <header class="topbar no-print">
@@ -114,6 +179,7 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="topbar-meta">
+          <span class="signed-in-user">{{ authState.user?.display_name }} — {{ authState.user?.role_label }}</span>
           <span class="topbar-date">
             <Icon name="calendar" :size="17" />
             <span>{{ todayFormatted }}</span>
@@ -122,6 +188,12 @@ onBeforeUnmount(() => {
             <span class="offline-dot" />
             <span>عمل محلي بدون إنترنت</span>
           </span>
+          <button type="button" class="btn btn-sm btn-outline logout-button" @click="logout">
+            {{ ar.auth.logout }}
+          </button>
+          <button type="button" class="btn btn-sm btn-outline" @click="passwordModalOpen = true">
+            {{ ar.auth.passwordChangeAction }}
+          </button>
         </div>
       </header>
 
@@ -146,5 +218,6 @@ onBeforeUnmount(() => {
     </div>
 
     <Toast />
+    <PasswordChangeModal :open="passwordModalOpen" @close="passwordModalOpen = false" @changed="passwordChanged" />
   </div>
 </template>

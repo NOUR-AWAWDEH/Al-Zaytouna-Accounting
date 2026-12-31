@@ -138,3 +138,22 @@ Acceptance tests are listed in `projectTasks.md` under this task (scheduled-job 
 After the architecture is approved, begin implementing Phase 1.
 
 **Final Objective:** Build a real, locally operated, fully Arabic RTL accounting system for Al-Zaytouna Pastries that is easy to use for a solo business owner and accurately records money, sales, purchases, expenses, withdrawals, debts, and profits.
+
+---
+
+### Local JWT Authentication & Role-Based Authorization (Planned Task)
+
+`projectTasks.md` contains the authoritative task proposal for local multi-user JWT authentication. Multi-user roles are the selected direction; confirm proposed security defaults and resolve open implementation decisions there before coding. Follow its role matrix, Arabic RTL requirements, token/session rules, database migrations, and test plan.
+
+Key constraints for the next agent:
+
+- This is an offline Windows desktop application, not a hosted login/API. Do not add a network identity provider or external service.
+- The selected roles are `المالك`, `المحاسب`, and `مستخدم للقراءة`; enforce permissions in `src-core` for every command. Frontend guards only improve usability.
+- The proposed first-run flow creates an initial owner without default credentials. Passwords must be salted and strongly hashed. The proposed defaults are 15-minute access JWTs and 30-day refresh tokens stored only as hashes, rotated on refresh and revoked on logout; confirm these values before implementation.
+- The proposed lockout is 15 minutes after 5 consecutive failed attempts; confirm the threshold and duration before implementation. Use Arabic, non-enumerating errors.
+- Never store credentials in LocalStorage, plaintext SQLite fields, logs, or audit metadata. Keep access tokens in memory and use Windows-protected storage for persistent secrets; do not hardcode a signing key.
+- Add a dedicated `auth_audit_log`; keep it separate from `process_log` and financial reporting. Never log passwords, tokens, or raw request payloads.
+- Preserve the local-desktop threat boundary: JWT authorization does not encrypt SQLite or defend against direct database/file access or a Windows administrator. Do not claim otherwise.
+- Preserve automatic scheduled backups without an interactive login only through a narrowly scoped, non-forgeable system invocation. Never add a generic auth bypass or trust a client-provided “system” flag.
+- Resolve the three open implementation decisions in `projectTasks.md` before implementing the affected phases. Do not silently weaken storage or authorization if a decision is unresolved.
+- Migrate existing databases safely, invalidate sessions after backup restore, run the new auth tests and the complete existing `npm test` suite, and report files/results at each verified phase. Do not begin implementation until the user approves the architecture and the open decisions are resolved.

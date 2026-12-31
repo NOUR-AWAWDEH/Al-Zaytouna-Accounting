@@ -25,7 +25,9 @@ let response;
 try {
   if (!inputText) throw new Error('EMPTY_REQUEST');
   const request = JSON.parse(inputText);
-  response = executeCommand(dbPath, request.command, request.payload);
+  response = executeCommand(dbPath, request.command, request.payload, {
+    accessToken: request.auth?.access_token,
+  });
 } catch (error) {
   response = {
     ok: false,

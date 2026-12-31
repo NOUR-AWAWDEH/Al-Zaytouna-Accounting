@@ -3,9 +3,18 @@ import Icon from './Icon.vue';
 import logoUrl from '../assets/alzetona-logo.png';
 import { ar } from '../i18n/ar.js';
 import { businessName, setActiveModule } from '../stores/app.js';
+import { computed } from 'vue';
 
-defineProps({
+const props = defineProps({
   active: { type: String, required: true },
+  role: { type: String, required: true },
+});
+const allowed = computed(() => {
+  if (props.role === 'owner') return ar.nav;
+  const keys = props.role === 'accountant'
+    ? new Set(['dashboard', 'sales', 'purchases', 'wastage', 'expenses', 'funding', 'withdrawals', 'liabilities', 'cash', 'reports', 'accounts'])
+    : new Set(['dashboard', 'reports', 'accounts']);
+  return ar.nav.filter((item) => keys.has(item.key));
 });
 
 function select(key) {
@@ -25,7 +34,7 @@ function select(key) {
 
     <nav class="sidebar-nav" :aria-label="ar.app.name">
       <ul class="nav-list">
-        <li v-for="item in ar.nav" :key="item.key">
+        <li v-for="item in allowed" :key="item.key">
           <button
             type="button"
             class="nav-item"

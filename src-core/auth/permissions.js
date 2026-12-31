@@ -1,0 +1,77 @@
+export const ROLE = Object.freeze({
+  OWNER: 'owner',
+  ACCOUNTANT: 'accountant',
+  READ_ONLY: 'read_only',
+});
+
+export const ROLE_LABELS = Object.freeze({
+  [ROLE.OWNER]: 'المالك',
+  [ROLE.ACCOUNTANT]: 'المحاسب',
+  [ROLE.READ_ONLY]: 'مستخدم للقراءة',
+});
+
+const OWNER_ONLY = new Set([
+  'get_settings', 'update_settings', 'add_subaccount',
+  'create_backup', 'validate_backup', 'restore_backup', 'set_auto_backup_enabled', 'get_auto_backup_status',
+  'list_process_log', 'get_process_log', 'clear_process_log',
+  'list_users', 'create_user', 'update_user', 'revoke_user_sessions', 'list_auth_audit',
+]);
+
+const READ_ONLY = new Set([
+  'get_dashboard', 'get_accounts', 'get_trial_balance',
+  'get_report_list', 'get_report', 'get_all_reports',
+]);
+
+const ACCOUNTANT_READ = new Set([
+  'get_cash_balance', 'get_journal', 'creditor_statement',
+  'list_sales', 'sales_summary',
+  'list_purchases', 'list_inventory', 'list_cogs_entries', 'list_wastage_entries', 'wastage_summary',
+  'list_expenses', 'list_funding', 'list_withdrawals', 'list_liabilities', 'list_liability_payments',
+  'get_cash_preview', 'list_cash_sessions', 'list_cash_movements', 'get_cash_status',
+]);
+
+const ACCOUNTANT_WRITE = new Set([
+  'create_sale', 'update_sale', 'void_sale',
+  'create_purchase', 'update_purchase', 'void_purchase', 'create_cogs_entry', 'void_cogs_entry',
+  'create_wastage_entry', 'void_wastage_entry',
+  'create_expense', 'update_expense', 'void_expense',
+  'create_funding', 'update_funding', 'void_funding',
+  'create_withdrawal', 'update_withdrawal', 'void_withdrawal', 'settle_withdrawal',
+  'create_liability', 'update_liability', 'void_liability', 'record_liability_payment', 'void_liability_payment',
+  'close_cash_session',
+]);
+
+const AUTH_COMMANDS = new Set([
+  'auth_setup_status', 'auth_create_initial_owner', 'auth_login', 'auth_refresh', 'auth_logout',
+]);
+
+export const commandPermissionGroups = Object.freeze({
+  ownerOnly: OWNER_ONLY,
+  readOnly: READ_ONLY,
+  accountantRead: ACCOUNTANT_READ,
+  accountantWrite: ACCOUNTANT_WRITE,
+  authCommands: AUTH_COMMANDS,
+});
+
+export function roleCanRun(role, command) {
+  if (role === ROLE.OWNER) return true;
+  if (OWNER_ONLY.has(command) || AUTH_COMMANDS.has(command)) return false;
+  if (command === 'change_password') return [ROLE.ACCOUNTANT, ROLE.READ_ONLY].includes(role);
+  if (command === 'run_scheduled_backup') return true;
+  if (role === ROLE.READ_ONLY) return READ_ONLY.has(command);
+  if (role === ROLE.ACCOUNTANT) {
+    return READ_ONLY.has(command) || ACCOUNTANT_READ.has(command) || ACCOUNTANT_WRITE.has(command);
+  }
+  return false;
+}
+
+export function visiblePermissions(role) {
+  return {
+    role,
+    canManageUsers: role === ROLE.OWNER,
+    canManageSettings: role === ROLE.OWNER,
+    canViewSecurityAudit: role === ROLE.OWNER,
+    canWriteAccounting: role === ROLE.OWNER || role === ROLE.ACCOUNTANT,
+    canCloseCash: role === ROLE.OWNER || role === ROLE.ACCOUNTANT,
+  };
+}

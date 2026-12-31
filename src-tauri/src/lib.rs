@@ -15,6 +15,7 @@ use std::fs;
 use std::io::{Error as IoError, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::collections::HashMap;
 
 const APP_DATA_FOLDER: &str = "AlZaytouna";
 const DB_FILE: &str = "al-zaytouna.sqlite";
@@ -26,6 +27,7 @@ const SCHEDULED_TASK_NAME: &str = "AlZaytouna Daily Backup";
 const NODE_SIDECAR: &str = "node-x86_64-pc-windows-msvc.exe";
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+static AUTH_SECRET_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Single JSON-in / JSON-out bridge to the accounting core.
 ///
@@ -34,6 +36,33 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 #[tauri::command(async)]
 fn db_call(payload: String) -> Result<String, String> {
     invoke_core(&payload)
+}
+
+/// Store/restore only the opaque refresh token in Windows-protected storage.
+/// The access token stays in frontend memory. The signing key is never exposed
+/// to the WebView; it is injected into the short-lived Node child environment.
+#[tauri::command]
+fn auth_refresh_token_get() -> Result<Option<String>, String> {
+    with_auth_secrets(|secrets| Ok(secrets.get("refresh_token").cloned()))
+}
+
+#[tauri::command]
+fn auth_refresh_token_set(token: String) -> Result<(), String> {
+    if token.len() < 32 || token.len() > 256 {
+        return Err("رمز جلسة الدخول غير صالح".to_string());
+    }
+    with_auth_secrets_mut(|secrets| {
+        secrets.insert("refresh_token".to_string(), token);
+        Ok(())
+    })
+}
+
+#[tauri::command]
+fn auth_refresh_token_clear() -> Result<(), String> {
+    with_auth_secrets_mut(|secrets| {
+        secrets.remove("refresh_token");
+        Ok(())
+    })
 }
 
 /// Open a native "Save As" dialog for manual SQLite backup.
@@ -70,6 +99,171 @@ fn hidden_output(mut cmd: Command) -> Result<std::process::Output, IoError> {
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
     cmd.output()
+}
+
+fn with_auth_secrets<T>(
+    f: impl FnOnce(&HashMap<String, String>) -> Result<T, String>,
+) -> Result<T, String> {
+    let _guard = AUTH_SECRET_LOCK.lock().map_err(|_| "تعذّر فتح مخزن أسرار المصادقة".to_string())?;
+    let secrets = load_auth_secrets()?;
+    f(&secrets)
+}
+
+fn with_auth_secrets_mut<T>(
+    f: impl FnOnce(&mut HashMap<String, String>) -> Result<T, String>,
+) -> Result<T, String> {
+    let _guard = AUTH_SECRET_LOCK.lock().map_err(|_| "تعذّر فتح مخزن أسرار المصادقة".to_string())?;
+    let mut secrets = load_auth_secrets()?;
+    let result = f(&mut secrets)?;
+    save_auth_secrets(&secrets)?;
+    Ok(result)
+}
+
+fn auth_signing_key() -> Result<String, String> {
+    #[cfg(windows)]
+    {
+        return with_auth_secrets_mut(|secrets| {
+            if let Some(key) = secrets.get("jwt_signing_key") {
+                return Ok(key.clone());
+            }
+            let mut bytes = [0u8; 32];
+            let status = unsafe {
+                BCryptGenRandom(std::ptr::null_mut(), bytes.as_mut_ptr(), bytes.len() as u32, 0x0000_0002)
+            };
+            if status < 0 {
+                return Err("تعذّر إنشاء مفتاح جلسة الدخول الآمن".to_string());
+            }
+            let key = bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+            secrets.insert("jwt_signing_key".to_string(), key.clone());
+            Ok(key)
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var("AZ_AUTH_SIGNING_KEY")
+            .map_err(|_| "يتطلب تخزين مفتاح المصادقة دعماً آمناً من نظام التشغيل".to_string())
+    }
+}
+
+#[cfg(windows)]
+fn auth_secret_path() -> Result<PathBuf, String> {
+    let database = default_db_path()?;
+    let directory = database.parent().ok_or_else(|| "تعذّر تحديد مجلد بيانات المصادقة".to_string())?;
+    fs::create_dir_all(directory).map_err(|e| format!("تعذّر إنشاء مجلد بيانات المصادقة: {e}"))?;
+    Ok(directory.join("auth-secrets.dpapi"))
+}
+
+#[cfg(windows)]
+fn load_auth_secrets() -> Result<HashMap<String, String>, String> {
+    let path = auth_secret_path()?;
+    let encrypted = match fs::read(path) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(HashMap::new()),
+        Err(error) => return Err(format!("تعذّر قراءة مخزن أسرار المصادقة: {error}")),
+    };
+    let plain = dpapi_unprotect(&encrypted)?;
+    serde_json::from_slice(&plain).map_err(|_| "تعذّر قراءة مخزن أسرار المصادقة المحمي".to_string())
+}
+
+#[cfg(not(windows))]
+fn load_auth_secrets() -> Result<HashMap<String, String>, String> {
+    Err("تخزين أسرار المصادقة المحمي متاح في تطبيق Windows فقط".to_string())
+}
+
+#[cfg(windows)]
+fn save_auth_secrets(secrets: &HashMap<String, String>) -> Result<(), String> {
+    let path = auth_secret_path()?;
+    let encrypted = dpapi_protect(&serde_json::to_vec(secrets)
+        .map_err(|_| "تعذّر تجهيز بيانات المصادقة للحفظ".to_string())?)?;
+    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
+    fs::write(&temporary, encrypted).map_err(|e| format!("تعذّر حفظ بيانات المصادقة المحمية: {e}"))?;
+    replace_file(&temporary, &path)
+}
+
+#[cfg(not(windows))]
+fn save_auth_secrets(_secrets: &HashMap<String, String>) -> Result<(), String> {
+    Err("تخزين أسرار المصادقة المحمي متاح في تطبيق Windows فقط".to_string())
+}
+
+#[cfg(windows)]
+fn replace_file(source: &Path, destination: &Path) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    let source_wide = source.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<_>>();
+    let destination_wide = destination.as_os_str().encode_wide().chain(Some(0)).collect::<Vec<_>>();
+    let success = unsafe { MoveFileExW(source_wide.as_ptr(), destination_wide.as_ptr(), 0x1 | 0x8) };
+    if success == 0 {
+        let _ = fs::remove_file(source);
+        return Err("تعذّر استبدال مخزن أسرار المصادقة المحمي".to_string());
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn replace_file(source: &Path, destination: &Path) -> Result<(), String> {
+    fs::rename(source, destination).map_err(|e| format!("تعذّر استبدال مخزن أسرار المصادقة: {e}"))
+}
+
+#[cfg(windows)]
+#[repr(C)]
+struct DataBlob {
+    size: u32,
+    data: *mut u8,
+}
+
+#[cfg(windows)]
+#[link(name = "crypt32")]
+extern "system" {
+    fn CryptProtectData(input: *const DataBlob, description: *const u16, entropy: *const DataBlob,
+        reserved: *mut std::ffi::c_void, prompt: *const std::ffi::c_void, flags: u32, output: *mut DataBlob) -> i32;
+    fn CryptUnprotectData(input: *const DataBlob, description: *mut *mut u16, entropy: *const DataBlob,
+        reserved: *mut std::ffi::c_void, prompt: *const std::ffi::c_void, flags: u32, output: *mut DataBlob) -> i32;
+}
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+extern "system" {
+    fn LocalFree(memory: *mut std::ffi::c_void) -> *mut std::ffi::c_void;
+    fn MoveFileExW(source: *const u16, destination: *const u16, flags: u32) -> i32;
+}
+
+#[cfg(windows)]
+#[link(name = "bcrypt")]
+extern "system" {
+    fn BCryptGenRandom(algorithm: *mut std::ffi::c_void, buffer: *mut u8, size: u32, flags: u32) -> i32;
+}
+
+#[cfg(windows)]
+fn dpapi_transform(input: &[u8], protect: bool) -> Result<Vec<u8>, String> {
+    if input.is_empty() || input.len() > u32::MAX as usize {
+        return Err("بيانات المصادقة المحمية غير صالحة".to_string());
+    }
+    let input_blob = DataBlob { size: input.len() as u32, data: input.as_ptr() as *mut u8 };
+    let mut output_blob = DataBlob { size: 0, data: std::ptr::null_mut() };
+    let ok = unsafe {
+        if protect {
+            CryptProtectData(&input_blob, std::ptr::null(), std::ptr::null(), std::ptr::null_mut(),
+                std::ptr::null(), 0x1, &mut output_blob)
+        } else {
+            CryptUnprotectData(&input_blob, std::ptr::null_mut(), std::ptr::null(), std::ptr::null_mut(),
+                std::ptr::null(), 0x1, &mut output_blob)
+        }
+    };
+    if ok == 0 || output_blob.data.is_null() {
+        return Err("تعذّر تشفير أو فك حماية بيانات المصادقة باستخدام Windows".to_string());
+    }
+    let output = unsafe { std::slice::from_raw_parts(output_blob.data, output_blob.size as usize).to_vec() };
+    unsafe { LocalFree(output_blob.data as *mut std::ffi::c_void); }
+    Ok(output)
+}
+
+#[cfg(windows)]
+fn dpapi_protect(input: &[u8]) -> Result<Vec<u8>, String> {
+    dpapi_transform(input, true)
+}
+
+#[cfg(windows)]
+fn dpapi_unprotect(input: &[u8]) -> Result<Vec<u8>, String> {
+    dpapi_transform(input, false)
 }
 
 /// Locates `src-core/auto-backup.mjs` next to the accounting core entry point.
@@ -197,6 +391,7 @@ fn invoke_core(payload: &str) -> Result<String, String> {
     let mut cmd = Command::new(&node);
     cmd.arg(&cli)
         .env("AZ_DB_PATH", &db_path)
+        .env("AZ_AUTH_SIGNING_KEY", auth_signing_key()?)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -397,7 +592,10 @@ pub fn run() {
             db_call,
             pick_save_path,
             pick_open_path,
-            set_auto_backup_schedule
+            set_auto_backup_schedule,
+            auth_refresh_token_get,
+            auth_refresh_token_set,
+            auth_refresh_token_clear
         ])
         .run(tauri::generate_context!())
         .expect("تعذّر تشغيل تطبيق نظام الزيتونة المحاسبي");

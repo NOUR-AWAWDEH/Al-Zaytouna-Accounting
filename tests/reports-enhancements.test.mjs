@@ -25,7 +25,8 @@ describe('Deferred report enhancements', () => {
       assert.equal(report.key, sys.REPORT_LIST.find((r) => r.key === report.key).key);
       assert.ok(reportToCsv(report).startsWith('\uFEFF'), `CSV for ${report.key} has UTF-8 BOM`);
     }
-    assert.equal(executeCommand(':memory:', 'get_report_list').data.length, 17);
+    const dispatchContext = makeTempContext(t);
+    assert.equal(executeCommand(dispatchContext.path('report-dispatch.sqlite'), 'get_report_list').data.length, 17);
   });
 
   it('sales_breakdown lists individual non-voided sales with cash/credit totals and date filter', (t) => {

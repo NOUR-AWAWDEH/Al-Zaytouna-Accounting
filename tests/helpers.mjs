@@ -2,10 +2,43 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { randomBytes } from 'node:crypto';
 
 const coreModule = await import(new URL('../src-core/index.js', import.meta.url).href);
 export const createSystem = coreModule.createSystem;
-export const executeCommand = coreModule.executeCommand;
+export const executeCommandRaw = coreModule.executeCommand;
+const executeScheduledBackup = coreModule.executeScheduledBackup;
+process.env.AZ_AUTH_SIGNING_KEY ||= randomBytes(32).toString('hex');
+const testTokens = new Map();
+const TEST_OWNER = Object.freeze({
+  username: 'test-owner',
+  display_name: 'مالك الاختبار',
+  password: 'test-password-for-automated-suite',
+});
+
+function testAccessToken(dbPath) {
+  if (dbPath === ':memory:') return null;
+  if (testTokens.has(dbPath)) return testTokens.get(dbPath);
+  const setup = executeCommandRaw(dbPath, 'auth_setup_status');
+  if (!setup.ok) return null;
+  const auth = setup.data.needs_setup
+    ? executeCommandRaw(dbPath, 'auth_create_initial_owner', TEST_OWNER)
+    : executeCommandRaw(dbPath, 'auth_login', TEST_OWNER);
+  if (!auth.ok) return null;
+  testTokens.set(dbPath, auth.data.access_token);
+  return auth.data.access_token;
+}
+
+/** Existing accounting tests run as an explicitly bootstrapped owner. */
+export function executeCommand(dbPath, command, payload = {}, context = {}) {
+  if (['auth_setup_status', 'auth_create_initial_owner', 'auth_login', 'auth_refresh', 'auth_logout'].includes(command)) {
+    return executeCommandRaw(dbPath, command, payload, context);
+  }
+  const accessToken = context.accessToken || testAccessToken(dbPath);
+  const testContext = { ...context, accessToken };
+  if (command === 'run_scheduled_backup') return executeScheduledBackup(dbPath, payload);
+  return executeCommandRaw(dbPath, command, payload, testContext);
+}
 
 const journalModule = await import(new URL('../src-core/accounting/journal.js', import.meta.url).href);
 export const verifyAllJournalsBalanced = journalModule.verifyAllJournalsBalanced;
