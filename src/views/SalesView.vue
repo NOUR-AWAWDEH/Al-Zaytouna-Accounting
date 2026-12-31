@@ -36,10 +36,10 @@ const tableTotals = computed(() => ({
 
 const columns = [
   { key: 'sale_date', label: ar.fields.date, type: 'date', width: '150px' },
-  { key: 'product_name', label: ar.fields.productName },
+  { key: 'product_name', label: ar.fields.productName, minWidth: '170px' },
   { key: 'amount', label: ar.fields.amountNis, type: 'money', strong: true },
   { key: 'payment_method', label: ar.fields.paymentMethod },
-  { key: 'notes', label: ar.fields.notes },
+  { key: 'notes', label: ar.fields.notes, minWidth: '150px' },
   { key: 'actions', label: ar.fields.actions, align: 'center', width: '180px' },
 ];
 
@@ -254,7 +254,7 @@ onMounted(refreshAll);
       </form>
     </div>
 
-    <div class="card">
+    <div class="card sales-table-card">
       <div class="card-header card-header-wrap no-print">
         <h3 class="card-title">سجل المبيعات</h3>
         <div class="filters-inline">
@@ -280,12 +280,20 @@ onMounted(refreshAll);
           :empty-text="ar.messages.emptyFiltered"
         >
           <template #cell-product_name="{ row }">
-            <span>{{ row.product_name || '—' }}</span>
+            <span v-if="row.product_name" class="sale-product-chip" :title="row.product_name">
+              <Icon name="purchases" :size="14" />
+              <span>{{ row.product_name }}</span>
+            </span>
+            <span v-else class="sale-product-empty">{{ ar.messages.noProductName }}</span>
           </template>
           <template #cell-payment_method="{ row }">
             <span class="badge" :class="row.payment_method === 'cash' ? 'badge-success' : 'badge-warning'">
-              {{ ar.paymentMethods[row.payment_method] || '—' }}
+              {{ ar.paymentMethods[row.payment_method] || '-' }}
             </span>
+          </template>
+          <template #cell-notes="{ row }">
+            <span v-if="row.notes" class="sale-notes" :title="row.notes">{{ row.notes }}</span>
+            <span v-else class="cell-empty">—</span>
           </template>
           <template #cell-actions="{ row }">
             <div class="row-actions no-print">

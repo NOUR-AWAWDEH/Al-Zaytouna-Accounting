@@ -436,6 +436,7 @@ export const ar = {
     loading: 'جارٍ تحميل البيانات...',
     emptyTable: 'لا توجد بيانات للعرض',
     emptyFiltered: 'لا توجد سجلات مطابقة لنطاق الفلترة الحالي',
+    noProductName: 'بدون اسم',
     confirmVoidDefault: 'سيتم عكس أثر هذه العملية في القيود والأرصدة دون حذف سجلها الأصلي. هل أنت متأكد من المتابعة؟',
     voidReasonLabel: 'سبب الإلغاء (اختياري)',
     voidReasonPlaceholder: 'اكتب سبب إلغاء العملية إن رغبت...',

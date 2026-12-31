@@ -1441,6 +1441,66 @@ input[type="radio"] {
   z-index: 2;
 }
 
+/* Sales table polish */
+.sales-table-card .data-table tbody td {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+.sales-table-card .data-table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.sale-product-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 230px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--olive-200);
+  background: var(--olive-50);
+  color: var(--olive-800);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.sale-product-chip .icon {
+  flex: 0 0 auto;
+  color: var(--olive-600);
+}
+
+.sale-product-chip > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sale-product-empty {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  border: 1px dashed var(--border);
+}
+
+.sale-notes {
+  display: inline-block;
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+  color: var(--text-soft);
+}
+
+.cell-empty {
+  color: var(--text-muted);
+}
+
 .table-state-cell {
   text-align: center !important;
   padding: 36px 16px !important;
