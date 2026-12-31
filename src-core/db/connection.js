@@ -38,7 +38,7 @@ export function openDatabase(dbPath) {
   db.exec('CREATE INDEX IF NOT EXISTS idx_inventory_movements_cogs ON inventory_movements(cogs_entry_id)');
   migrateInventoryMovementsWastage(db);
   db.exec('CREATE INDEX IF NOT EXISTS idx_inventory_movements_wastage ON inventory_movements(wastage_entry_id)');
-  migrateCashSessionsExpectedCheck(db);
+  migrateCashSessionsClosing(db);
 
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -115,13 +115,23 @@ function migrateInventoryMovementsWastage(db) {
 }
 
 /**
- * Rebuilds cash_sessions without the old `expected_closing_balance >= 0` CHECK,
- * which wrongly rejected closing an overdrawn day (negative expected balance).
- * No other table references cash_sessions, so the rebuild is safe.
+ * Rebuilds cash_sessions when it predates profitable cash closing checks or
+ * the actual/derived/combined closing-method columns. Historical rows are
+ * preserved and backfilled as physically counted actual closes (their stored
+ * actual balance was a counted figure). No other table references
+ * cash_sessions, so the rebuild is safe.
  */
-function migrateCashSessionsExpectedCheck(db) {
+function migrateCashSessionsClosing(db) {
   const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'cash_sessions'").get();
-  if (!row?.sql || !row.sql.includes('expected_closing_balance INTEGER NOT NULL CHECK (expected_closing_balance >= 0)')) return;
+  if (!row?.sql) return;
+  const cols = db.prepare('PRAGMA table_info(cash_sessions)').all().map((c) => c.name);
+  const required = ['actual_counted_balance', 'derived_balance', 'closing_method', 'closing_status', 'actual_source', 'is_late'];
+  const missing = !required.every((c) => cols.includes(c));
+  const legacyChecks = row.sql.includes('expected_closing_balance INTEGER NOT NULL CHECK (expected_closing_balance >= 0)')
+    || row.sql.includes('actual_closing_balance INTEGER NOT NULL CHECK (actual_closing_balance >= 0)');
+  if (!missing && !legacyChecks) return;
+  const has = (name) => (cols.includes(name) ? name : null);
+  const selectFor = (name, fallback) => has(name) ?? fallback;
   db.exec('PRAGMA foreign_keys = OFF');
   try {
     db.exec('BEGIN IMMEDIATE');
@@ -133,13 +143,37 @@ function migrateCashSessionsExpectedCheck(db) {
       cash_payments INTEGER NOT NULL CHECK (cash_payments >= 0),
       withdrawals INTEGER NOT NULL CHECK (withdrawals >= 0),
       expected_closing_balance INTEGER NOT NULL,
-      actual_closing_balance INTEGER NOT NULL CHECK (actual_closing_balance >= 0),
+      actual_closing_balance INTEGER,
+      actual_counted_balance INTEGER CHECK (actual_counted_balance IS NULL OR actual_counted_balance >= 0),
+      derived_balance INTEGER,
+      closing_method TEXT NOT NULL DEFAULT 'actual' CHECK (closing_method IN ('actual', 'derived', 'combined')),
+      closing_status TEXT NOT NULL DEFAULT 'closed' CHECK (closing_status IN ('closed', 'derived_unverified')),
+      actual_source TEXT NOT NULL DEFAULT 'counted' CHECK (actual_source IN ('counted', 'derived')),
+      is_late INTEGER NOT NULL DEFAULT 0 CHECK (is_late IN (0, 1)),
       difference INTEGER NOT NULL,
       difference_note TEXT NOT NULL DEFAULT '',
       is_reconciled INTEGER NOT NULL DEFAULT 1 CHECK (is_reconciled IN (0, 1)),
       closed_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     )`);
-    db.exec('INSERT INTO cash_sessions_new SELECT * FROM cash_sessions');
+    db.exec(`INSERT INTO cash_sessions_new
+      (id, session_date, opening_balance, cash_receipts, cash_payments, withdrawals,
+       expected_closing_balance, actual_closing_balance, actual_counted_balance, derived_balance,
+       closing_method, closing_status, actual_source, is_late,
+       difference, difference_note, is_reconciled, closed_at)
+      SELECT ${selectFor('id', 'NULL')}, ${selectFor('session_date', "''")},
+        ${selectFor('opening_balance', '0')}, ${selectFor('cash_receipts', '0')},
+        ${selectFor('cash_payments', '0')}, ${selectFor('withdrawals', '0')},
+        ${selectFor('expected_closing_balance', '0')}, ${selectFor('actual_closing_balance', 'NULL')},
+        ${selectFor('actual_counted_balance', selectFor('actual_closing_balance', 'NULL'))},
+        ${selectFor('derived_balance', 'NULL')},
+        ${selectFor('closing_method', "'actual'")},
+        ${has('closing_status') ?? "(CASE WHEN COALESCE(is_reconciled, 1) = 1 THEN 'closed' ELSE 'derived_unverified' END)"},
+        ${has('actual_source') ?? (has('closing_method') ? "(CASE WHEN closing_method = 'derived' THEN 'derived' ELSE 'counted' END)" : "'counted'")},
+        ${has('is_late') ?? "(CASE WHEN date(closed_at) > session_date THEN 1 ELSE 0 END)"},
+        ${selectFor('difference', '0')}, ${selectFor('difference_note', "''")},
+        ${selectFor('is_reconciled', '1')},
+        ${selectFor('closed_at', "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")}
+      FROM cash_sessions`);
     db.exec('DROP TABLE cash_sessions');
     db.exec('ALTER TABLE cash_sessions_new RENAME TO cash_sessions');
     db.exec(`CREATE TRIGGER IF NOT EXISTS trg_cash_difference_note

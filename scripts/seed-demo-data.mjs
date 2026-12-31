@@ -271,6 +271,8 @@ for (let month = 1; month <= 12; month += 1) {
       date: endIso,
       actual_balance: actual,
       difference_note: hasDifference ? 'عجز نقدي تجريبي لاختبار تسوية النقدية' : '',
+      // Month-end demo close intentionally spans the month's earlier unclosed days.
+      allow_skipped_days: true,
     });
     bump('cash_session');
   }

@@ -271,13 +271,18 @@ export function generateReport(db, key, options = {}) {
     case 'cash_reconciliation': {
       const rows = db.prepare(`SELECT session_date AS date, opening_balance, cash_receipts, cash_payments,
         withdrawals, expected_closing_balance AS expected, actual_closing_balance AS actual,
+        actual_counted_balance AS counted_actual, derived_balance,
+        CASE closing_method WHEN 'derived' THEN 'إغلاق تقديري' WHEN 'combined' THEN 'إغلاق مجمّع' ELSE 'إغلاق فعلي' END AS closing_method,
+        CASE closing_status WHEN 'derived_unverified' THEN 'تقديري غير موثّق بالعدّ' ELSE 'مغلق' END AS closing_status,
         difference, difference_note AS notes FROM cash_sessions WHERE 1=1 ${sessionRange.sql}
         ORDER BY session_date`).all(...sessionRange.params);
       return report('تقرير التسوية النقدية',
-        [COL.date, { key: 'opening_balance', label: 'الرصيد الافتتاحي' }, { key: 'cash_receipts', label: 'الوارد' },
-          { key: 'cash_payments', label: 'المدفوعات' }, { key: 'withdrawals', label: 'السحوبات' },
-          { key: 'expected', label: 'المتوقع' }, { key: 'actual', label: 'الفعلي' },
-          { key: 'difference', label: 'الفرق' }, COL.notes],
+        [COL.date, { key: 'opening_balance', label: 'رصيد بداية اليوم' }, { key: 'cash_receipts', label: 'إجمالي المقبوضات النقدية' },
+          { key: 'cash_payments', label: 'إجمالي المدفوعات النقدية' }, { key: 'withdrawals', label: 'السحوبات' },
+          { key: 'expected', label: 'الرصيد المتوقع' }, { key: 'counted_actual', label: 'النقد الفعلي المعدود' },
+          { key: 'derived_balance', label: 'المبلغ التقديري' },
+          { key: 'difference', label: 'الفرق النقدي' },
+          { key: 'closing_method', label: 'طريقة الإغلاق' }, { key: 'closing_status', label: 'حالة الإغلاق' }, COL.notes],
         rows, { difference: sum(rows, 'difference') });
     }
     case 'profit_and_loss': {

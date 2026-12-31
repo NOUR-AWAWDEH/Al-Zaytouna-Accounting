@@ -43,8 +43,16 @@ const actualCashSubtitle = computed(() => {
   if (data.value.actual_cash_as_of) {
     return `${ar.dashboard.lastCloseAsOf} ${formatDate(data.value.actual_cash_as_of)}`;
   }
+  if (data.value.last_cash_close_date && data.value.last_closing_method === 'derived') {
+    return `${ar.dashboard.lastDerivedCloseAsOf} ${formatDate(data.value.last_cash_close_date)}`;
+  }
   return ar.dashboard.noClosedSession;
 });
+
+const unclosedCashDays = computed(() => data.value?.unclosed_cash_days || []);
+function unclosedDatesText(days) {
+  return (days || []).map((d) => formatDate(typeof d === 'string' ? d : d?.date)).filter(Boolean).join('، ');
+}
 
 onMounted(loadDashboard);
 </script>
@@ -79,6 +87,20 @@ onMounted(loadDashboard);
     </div>
 
     <template v-if="data">
+      <div v-if="data.unclosed_cash_count > 0" class="alert alert-warning no-print">
+        <Icon name="alert" :size="20" />
+        <div style="flex: 1">
+          <strong>{{ ar.cash.unclosedTitle }}:</strong>
+          <p>
+            {{ ar.cash.dashboardUnclosed }} {{ formatDate(data.earliest_unclosed_cash_date) }}
+            ({{ data.unclosed_cash_count }}) — {{ unclosedDatesText(unclosedCashDays) }}
+          </p>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" @click="setActiveModule('cash')">
+          {{ ar.cash.closeEarliestUnclosed }}
+        </button>
+      </div>
+
       <div v-if="data.profit_accuracy_note_ar" class="alert alert-warning">
         <Icon name="alert" :size="20" />
         <div>

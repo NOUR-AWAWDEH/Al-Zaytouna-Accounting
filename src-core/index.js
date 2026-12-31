@@ -99,6 +99,7 @@ export function createSystem(dbPath) {
 
     // Cash
     getCashPreview: (date) => cash.getCashPreview(db, date),
+    getUnclosedCashDays: (date) => cash.getUnclosedCashDays(db, date),
     closeCashSession: (data) => cash.closeCashSession(db, data),
     listCashSessions: (filters) => cash.listCashSessions(db, filters),
     listCashMovements: (filters) => cash.listCashMovements(db, filters),

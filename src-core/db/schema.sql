@@ -286,7 +286,17 @@ CREATE TABLE IF NOT EXISTS cash_sessions (
   withdrawals INTEGER NOT NULL CHECK (withdrawals >= 0),
   -- Expected balance may be negative when payments exceed receipts (overdrawn day).
   expected_closing_balance INTEGER NOT NULL,
-  actual_closing_balance INTEGER NOT NULL CHECK (actual_closing_balance >= 0),
+  -- Effective closing balance used as the next day's opening: the counted
+  -- cash for actual/combined closes, the derived estimate for derived closes
+  -- (nullable counted figure is kept separately so a calculated balance is
+  -- never presented as physically counted cash).
+  actual_closing_balance INTEGER,
+  actual_counted_balance INTEGER CHECK (actual_counted_balance IS NULL OR actual_counted_balance >= 0),
+  derived_balance INTEGER,
+  closing_method TEXT NOT NULL DEFAULT 'actual' CHECK (closing_method IN ('actual', 'derived', 'combined')),
+  closing_status TEXT NOT NULL DEFAULT 'closed' CHECK (closing_status IN ('closed', 'derived_unverified')),
+  actual_source TEXT NOT NULL DEFAULT 'counted' CHECK (actual_source IN ('counted', 'derived')),
+  is_late INTEGER NOT NULL DEFAULT 0 CHECK (is_late IN (0, 1)),
   difference INTEGER NOT NULL,
   difference_note TEXT NOT NULL DEFAULT '',
   is_reconciled INTEGER NOT NULL DEFAULT 1 CHECK (is_reconciled IN (0, 1)),

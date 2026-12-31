@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import { call } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
 import { addDaysIso, formatDate, formatMoney, referenceTypeLabel } from '../utils/format.js';
-import { defaultEntryDate, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
+import { defaultEntryDate, notifyError, notifyInfo, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
 import StatCard from '../components/StatCard.vue';
 import DataTable from '../components/DataTable.vue';
@@ -25,6 +25,34 @@ const actualInput = ref('');
 const differenceNote = ref('');
 const reviewedChecked = ref(false);
 const confirmModalOpen = ref(false);
+const missedStatus = ref(null);
+const closeMethod = ref('actual');
+const allowCombinedChecked = ref(false);
+
+const isDerived = computed(() => closeMethod.value === 'derived');
+const skippedDays = computed(() => preview.value?.skipped_unclosed_days || []);
+const effectiveMethodLabel = computed(() => {
+  if (isDerived.value) return ar.cash.methodDerived;
+  return skippedDays.value.length ? ar.cash.methodCombined : ar.cash.methodActual;
+});
+
+function dayLabel(day) {
+  return formatDate(typeof day === 'string' ? day : day?.date);
+}
+function unclosedDatesText(days) {
+  return (days || []).map(dayLabel).filter(Boolean).join('، ');
+}
+function cashMethodLabel(value) {
+  if (value === 'derived') return ar.cash.methodDerived;
+  if (value === 'combined') return ar.cash.methodCombined;
+  return ar.cash.methodActual;
+}
+function cashStatusLabel(row) {
+  if (!row) return '—';
+  return row.closing_status === 'derived_unverified' || row.closing_method === 'derived'
+    ? ar.cash.statusDerived
+    : ar.cash.statusClosed;
+}
 
 const actualAgorots = computed(() => {
   if (String(actualInput.value ?? '').trim() === '') return null;
@@ -33,13 +61,17 @@ const actualAgorots = computed(() => {
 });
 
 // Matches core semantics: difference = expected - actual (positive = shortage, negative = overage).
+// A derived close adopts the expected (book) balance as an unverified estimate, so its difference is zero by construction.
 const computedDifference = computed(() => {
-  if (!preview.value || preview.value.already_closed || actualAgorots.value === null) return null;
+  if (!preview.value || preview.value.already_closed) return null;
+  if (isDerived.value) return 0;
+  if (actualAgorots.value === null) return null;
   return Number(preview.value.expected_closing_balance) - actualAgorots.value;
 });
 
 const reconciliationState = computed(() => {
   if (!preview.value || preview.value.already_closed) return 'closed';
+  if (isDerived.value) return 'derived';
   if (actualAgorots.value === null) return 'pending';
   if (computedDifference.value === 0) return 'matched';
   return computedDifference.value > 0 ? 'shortage' : 'overage';
@@ -47,15 +79,25 @@ const reconciliationState = computed(() => {
 
 const canSubmitClose = computed(() => {
   if (!preview.value || preview.value.already_closed || closing.value) return false;
-  if (actualAgorots.value === null) return false;
-  if (computedDifference.value !== 0 && !differenceNote.value.trim()) return false;
+  if (isDerived.value) {
+    if (!differenceNote.value.trim()) return false;
+  } else {
+    if (actualAgorots.value === null) return false;
+    if (computedDifference.value !== 0 && !differenceNote.value.trim()) return false;
+  }
+  if (skippedDays.value.length && !allowCombinedChecked.value) return false;
   return reviewedChecked.value;
 });
 
 const closeBlockedReason = computed(() => {
   if (!preview.value || preview.value.already_closed) return '';
-  if (actualAgorots.value === null) return ar.cash.actualRequired;
-  if (computedDifference.value !== 0 && !differenceNote.value.trim()) return ar.cash.differenceNoteRequired;
+  if (isDerived.value) {
+    if (!differenceNote.value.trim()) return ar.cash.derivedNoteRequired;
+  } else {
+    if (actualAgorots.value === null) return ar.cash.actualRequired;
+    if (computedDifference.value !== 0 && !differenceNote.value.trim()) return ar.cash.differenceNoteRequired;
+  }
+  if (skippedDays.value.length && !allowCombinedChecked.value) return ar.cash.combinedRequired;
   if (!reviewedChecked.value) return 'يرجى تأكيد مراجعة نتيجة التسوية المعروضة أعلاه قبل الإقفال';
   return '';
 });
@@ -95,6 +137,8 @@ const sessionColumns = [
   { key: 'actual_closing_balance', label: ar.fields.actualBalance, type: 'money', strong: true },
   { key: 'difference', label: ar.fields.difference, type: 'money' },
   { key: 'difference_note', label: ar.fields.differenceNote },
+  { key: 'closing_method', label: ar.cash.methodLabel, width: '150px' },
+  { key: 'closing_status', label: ar.cash.statusLabel, width: '170px' },
   { key: 'actions', label: ar.fields.actions, align: 'center', width: '130px' },
 ];
 
@@ -108,6 +152,8 @@ function resetCloseForm() {
   actualInput.value = '';
   differenceNote.value = '';
   reviewedChecked.value = false;
+  closeMethod.value = 'actual';
+  allowCombinedChecked.value = false;
 }
 
 async function loadSessions() {
@@ -147,8 +193,23 @@ async function loadPreview() {
   }
 }
 
+async function loadMissedStatus() {
+  try {
+    missedStatus.value = await call('get_cash_status', { date: defaultEntryDate() });
+  } catch {
+    missedStatus.value = null;
+  }
+}
+
+function goToEarliestUnclosed() {
+  const earliest = missedStatus.value?.earliest_unclosed_date;
+  if (!earliest) return;
+  selectedDate.value = earliest;
+  loadPreview();
+}
+
 async function refreshAll() {
-  await Promise.all([loadPreview(), loadSessions()]);
+  await Promise.all([loadPreview(), loadSessions(), loadMissedStatus()]);
 }
 
 function openConfirmClose() {
@@ -163,14 +224,31 @@ async function submitClose() {
   if (!preview.value || preview.value.already_closed) return;
   closing.value = true;
   try {
-    await call('close_cash_session', {
-      date: selectedDate.value,
-      actual_balance: actualAgorots.value,
-      difference_note: differenceNote.value.trim(),
-    });
+    const payload = isDerived.value
+      ? {
+          date: selectedDate.value,
+          closing_method: 'derived',
+          difference_note: differenceNote.value.trim(),
+          as_of: defaultEntryDate(),
+        }
+      : {
+          date: selectedDate.value,
+          actual_balance: actualAgorots.value,
+          difference_note: differenceNote.value.trim(),
+          allow_skipped_days: skippedDays.value.length > 0,
+          as_of: defaultEntryDate(),
+        };
+    await call('close_cash_session', payload);
     notifySuccess(ar.cash.closeSuccess);
     confirmModalOpen.value = false;
     await refreshAll();
+    // Guided sequence: after a late close, jump straight to the next unclosed day.
+    const nextUnclosed = missedStatus.value?.earliest_unclosed_date;
+    if (nextUnclosed && nextUnclosed !== selectedDate.value) {
+      notifyInfo(`${ar.cash.nextUnclosedNote}: ${formatDate(nextUnclosed)}`);
+      selectedDate.value = nextUnclosed;
+      await loadPreview();
+    }
   } catch (err) {
     notifyError(err);
     confirmModalOpen.value = false;
@@ -203,7 +281,14 @@ async function openSessionDetail(row) {
   }
 }
 
-onMounted(refreshAll);
+onMounted(async () => {
+  // Open on the earliest unclosed day when yesterday (or an older day) was
+  // forgotten, instead of silently defaulting to today.
+  await loadMissedStatus();
+  const earliest = missedStatus.value?.earliest_unclosed_date;
+  if (earliest && earliest < selectedDate.value) selectedDate.value = earliest;
+  await refreshAll();
+});
 </script>
 
 <template>
@@ -215,6 +300,18 @@ onMounted(refreshAll);
       :loading="loading || loadingSessions"
       @refresh="refreshAll"
     />
+
+    <div v-if="missedStatus?.has_unclosed_days" class="alert alert-warning no-print">
+      <Icon name="alert" :size="20" />
+      <p style="flex: 1">
+        <strong>{{ ar.cash.unclosedTitle }}:</strong>
+        {{ ar.cash.unclosedWarning }} ({{ missedStatus.unclosed_count }}) —
+        {{ unclosedDatesText(missedStatus.unclosed_days) }}
+      </p>
+      <button type="button" class="btn btn-sm btn-primary" @click="goToEarliestUnclosed">
+        {{ ar.cash.closeEarliestUnclosed }}
+      </button>
+    </div>
 
     <div class="card no-print">
       <div class="card-body">
@@ -358,24 +455,51 @@ onMounted(refreshAll);
         </div>
         <form class="card-body" @submit.prevent="openConfirmClose">
           <p class="form-hint" style="margin-top: 0">{{ ar.cash.confirmCloseMsg }}</p>
+
+          <div v-if="skippedDays.length" class="alert alert-warning">
+            <Icon name="alert" :size="20" />
+            <div>
+              <p>
+                <strong>{{ ar.cash.skippedWarning }}:</strong>
+                {{ unclosedDatesText(skippedDays) }}.
+              </p>
+              <p>{{ ar.cash.combinedQuestion }}</p>
+            </div>
+          </div>
+
+          <div class="form-field">
+            <label>{{ ar.cash.methodLabel }}</label>
+            <label class="checkbox-field">
+              <input v-model="closeMethod" type="radio" value="actual" />
+              <span><strong>{{ ar.cash.actualMethod }}</strong></span>
+            </label>
+            <label class="checkbox-field">
+              <input v-model="closeMethod" type="radio" value="derived" />
+              <span><strong>{{ ar.cash.derivedMethod }}</strong></span>
+            </label>
+            <small v-if="isDerived" class="field-help">{{ ar.cash.derivedExplanation }}</small>
+          </div>
+
           <div class="form-grid form-grid-2">
-            <div class="form-field">
+            <div v-if="!isDerived" class="form-field">
               <label for="cash-actual">{{ ar.fields.actualCashInput }} <span class="req">*</span></label>
               <MoneyInput id="cash-actual" v-model="actualInput" />
               <small class="field-help">عدّد النقود الموجودة فعلياً في الصندوق وأدخل المجموع هنا قبل الضغط على حفظ الإقفال.</small>
             </div>
             <div class="form-field">
               <label for="cash-note">
-                {{ computedDifference !== null && computedDifference !== 0 ? ar.fields.differenceNote : ar.fields.differenceNoteOptional }}
-                <span v-if="computedDifference !== null && computedDifference !== 0" class="req">*</span>
+                {{ isDerived || (computedDifference !== null && computedDifference !== 0) ? ar.fields.differenceNote : ar.fields.differenceNoteOptional }}
+                <span v-if="isDerived || (computedDifference !== null && computedDifference !== 0)" class="req">*</span>
               </label>
               <textarea
                 id="cash-note"
                 v-model="differenceNote"
                 rows="3"
-                :placeholder="computedDifference !== null && computedDifference !== 0
-                  ? 'اكتب سبب العجز أو الزيادة (مثال: فائض مشتريات غير مسجل أو مصروف صغير نقدي)...'
-                  : ar.fields.differenceNoteOptional"
+                :placeholder="isDerived
+                  ? ar.cash.derivedNotePlaceholder
+                  : computedDifference !== null && computedDifference !== 0
+                    ? 'اكتب سبب العجز أو الزيادة (مثال: فائض مشتريات غير مسجل أو مصروف صغير نقدي)...'
+                    : ar.fields.differenceNoteOptional"
               />
             </div>
           </div>
@@ -391,8 +515,8 @@ onMounted(refreshAll);
                 <strong class="num" dir="ltr">{{ formatMoney(preview.expected_closing_balance) }}</strong>
               </div>
               <div class="recon-cell">
-                <span>{{ ar.fields.actualBalance }}</span>
-                <strong class="num" dir="ltr">{{ actualAgorots !== null ? formatMoney(actualAgorots) : '—' }}</strong>
+                <span>{{ isDerived ? ar.cash.derivedCash : ar.fields.actualBalance }}</span>
+                <strong class="num" dir="ltr">{{ isDerived ? formatMoney(preview.expected_closing_balance) : actualAgorots !== null ? formatMoney(actualAgorots) : '—' }}</strong>
               </div>
               <div class="recon-cell">
                 <span>{{ ar.fields.difference }}</span>
@@ -400,7 +524,8 @@ onMounted(refreshAll);
               </div>
             </div>
             <p class="recon-status-text">
-              <template v-if="reconciliationState === 'pending'">{{ ar.cash.enterActualFirst }}</template>
+              <template v-if="reconciliationState === 'derived'">{{ ar.cash.derivedReconText }}</template>
+              <template v-else-if="reconciliationState === 'pending'">{{ ar.cash.enterActualFirst }}</template>
               <template v-else-if="reconciliationState === 'matched'">{{ ar.cash.matched }}</template>
               <template v-else-if="reconciliationState === 'shortage'">
                 {{ ar.cash.shortage }} — {{ ar.cash.shortageLabel }} {{ formatMoney(Math.abs(computedDifference)) }}
@@ -410,6 +535,14 @@ onMounted(refreshAll);
               </template>
             </p>
           </div>
+
+          <label v-if="skippedDays.length" class="checkbox-field highlight-check">
+            <input v-model="allowCombinedChecked" type="checkbox" />
+            <span>
+              <strong>{{ ar.cash.allowCombined }}</strong>
+              <small>{{ ar.cash.skippedWarning }}: {{ unclosedDatesText(skippedDays) }}</small>
+            </span>
+          </label>
 
           <label class="checkbox-field highlight-check">
             <input v-model="reviewedChecked" type="checkbox" />
@@ -476,6 +609,22 @@ onMounted(refreshAll);
             </span>
           </template>
           <template #cell-difference_note="{ value }">{{ value || '—' }}</template>
+          <template #cell-actual_closing_balance="{ row }">
+            <span v-if="row.closing_method === 'derived'" class="num" dir="ltr">
+              {{ formatMoney(row.derived_balance) }}
+            </span>
+            <span v-else class="num" dir="ltr">{{ formatMoney(row.actual_closing_balance) }}</span>
+            <small v-if="row.closing_method === 'derived'" class="muted-text"> ({{ ar.cash.methodDerived }})</small>
+          </template>
+          <template #cell-closing_method="{ value, row }">
+            <span>{{ cashMethodLabel(value) }}</span>
+            <span v-if="row.is_late" class="badge badge-warning">{{ ar.cash.lateBadge }}</span>
+          </template>
+          <template #cell-closing_status="{ row }">
+            <span class="badge" :class="row.closing_method === 'derived' ? 'badge-warning' : 'badge-success'">
+              {{ cashStatusLabel(row) }}
+            </span>
+          </template>
           <template #cell-actions="{ row }">
             <button type="button" class="btn btn-xs btn-outline no-print" @click="openSessionDetail(row)">
               <Icon name="eye" :size="14" />
@@ -504,18 +653,28 @@ onMounted(refreshAll);
           <strong class="num" dir="ltr">{{ formatMoney(preview.expected_closing_balance) }}</strong>
         </div>
         <div class="kv-row">
-          <span>{{ ar.fields.actualBalance }}</span>
-          <strong class="num" dir="ltr">{{ formatMoney(actualAgorots) }}</strong>
+          <span>{{ ar.cash.methodLabel }}</span>
+          <strong>{{ effectiveMethodLabel }}</strong>
+        </div>
+        <div v-if="skippedDays.length" class="kv-row highlight">
+          <span>{{ ar.cash.skippedWarning }}</span>
+          <strong>{{ unclosedDatesText(skippedDays) }}</strong>
+        </div>
+        <div class="kv-row">
+          <span>{{ isDerived ? ar.cash.derivedCash : ar.fields.actualBalance }}</span>
+          <strong class="num" dir="ltr">{{ isDerived ? formatMoney(preview.expected_closing_balance) : formatMoney(actualAgorots) }}</strong>
         </div>
         <div class="kv-row highlight">
           <span>{{ ar.fields.difference }}</span>
           <strong class="num" dir="ltr">{{ formatMoney(computedDifference) }}</strong>
         </div>
       </div>
-      <div class="alert" :class="computedDifference === 0 ? 'alert-success' : 'alert-warning'" style="margin-top: 12px">
-        <Icon :name="computedDifference === 0 ? 'check' : 'alert'" :size="20" />
+      <div class="alert" :class="isDerived || computedDifference !== 0 ? 'alert-warning' : 'alert-success'" style="margin-top: 12px">
+        <Icon :name="!isDerived && computedDifference === 0 ? 'check' : 'alert'" :size="20" />
         <div>
-          <p>{{ differenceBadgeText(computedDifference) }}</p>
+          <p v-if="isDerived">{{ ar.cash.derivedReconText }}</p>
+          <p v-else>{{ differenceBadgeText(computedDifference) }}</p>
+          <p v-if="skippedDays.length">{{ ar.cash.combinedQuestion }}</p>
           <p v-if="differenceNote.trim()">التوضيح: {{ differenceNote.trim() }}</p>
         </div>
       </div>
@@ -561,6 +720,25 @@ onMounted(refreshAll);
           <div class="kv-item">
             <span class="kv-label">{{ ar.fields.actualBalance }}</span>
             <span class="kv-value num" dir="ltr">{{ formatMoney(detailSession.actual_closing_balance) }}</span>
+          </div>
+          <div class="kv-item">
+            <span class="kv-label">{{ ar.cash.methodLabel }}</span>
+            <span class="kv-value">
+              {{ cashMethodLabel(detailSession.closing_method) }}
+              <span v-if="detailSession.is_late" class="badge badge-warning">{{ ar.cash.lateBadge }}</span>
+            </span>
+          </div>
+          <div class="kv-item">
+            <span class="kv-label">{{ ar.cash.statusLabel }}</span>
+            <span class="kv-value">{{ cashStatusLabel(detailSession) }}</span>
+          </div>
+          <div class="kv-item">
+            <span class="kv-label">{{ ar.cash.countedCash }}</span>
+            <span class="kv-value num" dir="ltr">{{ formatMoney(detailSession.actual_counted_balance) }}</span>
+          </div>
+          <div class="kv-item">
+            <span class="kv-label">{{ ar.cash.derivedCash }}</span>
+            <span class="kv-value num" dir="ltr">{{ formatMoney(detailSession.derived_balance) }}</span>
           </div>
         </div>
         <div class="alert" :class="Number(detailSession.difference) === 0 ? 'alert-success' : 'alert-warning'">

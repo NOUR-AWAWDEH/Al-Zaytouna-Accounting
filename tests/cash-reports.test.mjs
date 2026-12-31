@@ -90,7 +90,7 @@ describe('10. Cash management', () => {
     const s1 = sys.createSale({ date: '2027-01-09', amount: 10000, payment_method: 'cash' });
     const s2 = sys.createSale({ date: '2027-01-10', amount: 5000, payment_method: 'cash' });
     const pOld = sys.createPurchase({ date: '2027-01-09', payment_method: 'cash', items: [{ item_name: 'ق', quantity: 1, unit_price: 1000 }] });
-    sys.closeCashSession({ date: '2027-01-10', actual_balance: sys.getCashPreview('2027-01-10').expected_closing_balance });
+    sys.closeCashSession({ date: '2027-01-10', actual_balance: sys.getCashPreview('2027-01-10').expected_closing_balance, allow_skipped_days: true });
 
     throwsCode(() => sys.closeCashSession({ date: '2027-01-10', actual_balance: sys.getCashBalance() }), 'SESSION_ALREADY_CLOSED');
     throwsCode(() => sys.createSale({ date: '2027-01-10', amount: 1000, payment_method: 'cash' }), 'PERIOD_CLOSED');
@@ -121,7 +121,7 @@ describe('11. Reports and Dashboard', () => {
     sys.createFunding({ date: '2027-01-15', source_name: 'الأخ', amount: 12000, funding_type: 'family_loan' });
     const liab = sys.createLiability({ creditor_name: 'دائن س', debt_type: 'other', amount: 8000, date: '2027-01-16' });
     sys.recordLiabilityPayment({ liability_id: liab.id, date: '2027-01-17', amount: 3000 });
-    sys.closeCashSession({ date: '2027-01-31', actual_balance: sys.getCashPreview('2027-01-31').expected_closing_balance });
+    sys.closeCashSession({ date: '2027-01-31', actual_balance: sys.getCashPreview('2027-01-31').expected_closing_balance, allow_skipped_days: true });
     sys.createSale({ date: '2027-02-10', amount: 7000, payment_method: 'cash', notes: 'فبراير' });
   }
 

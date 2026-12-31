@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ar } from './i18n/ar.js';
-import { formatFullDate, todayIso } from './utils/format.js';
+import { formatDate, formatFullDate, todayIso } from './utils/format.js';
 import { call } from './api/bridge.js';
 import { appState, businessName, loadSettings, notifyInfo, setActiveModule, syncModuleFromHash } from './stores/app.js';
 import Sidebar from './components/Sidebar.vue';
@@ -79,6 +79,17 @@ onMounted(async () => {
     if (result?.created) {
       notifyInfo(ar.settingsView.autoBackupCreatedMsg);
       await loadSettings().catch(() => {});
+    }
+    // Forgotten daily cash close: warn at startup when an earlier day with
+    // cash movements is still unclosed. Non-blocking, like the backup catch-up.
+    try {
+      const cashStatus = await call('get_cash_status', { date: todayIso() });
+      const earliestUnclosed = cashStatus?.earliest_unclosed_date;
+      if (earliestUnclosed && earliestUnclosed < todayIso()) {
+        notifyInfo(`${ar.cash.startupMissed} ${formatDate(earliestUnclosed)} — ${ar.cash.unclosedWarning}`);
+      }
+    } catch {
+      // The dashboard banner still surfaces unclosed days; never block startup.
     }
   } catch {
     // The connection-error banner from loadSettings stays visible.
