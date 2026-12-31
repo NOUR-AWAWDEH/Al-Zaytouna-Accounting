@@ -63,6 +63,7 @@ CREATE INDEX IF NOT EXISTS idx_journal_lines_account ON journal_entry_lines(acco
 CREATE TABLE IF NOT EXISTS sales (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   sale_date TEXT NOT NULL,
+  product_name TEXT NOT NULL DEFAULT '',
   amount INTEGER NOT NULL CHECK (amount > 0),
   payment_method TEXT NOT NULL CHECK (payment_method IN ('cash', 'credit')),
   notes TEXT NOT NULL DEFAULT '',

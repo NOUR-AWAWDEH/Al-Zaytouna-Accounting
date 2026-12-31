@@ -177,6 +177,22 @@ describe('4. Sales', () => {
     assertIntegrity(sys);
   });
 
+  it('stores an optional product name on sales and preserves it when editing', (t) => {
+    const sys = makeSys(t);
+    const named = sys.createSale({
+      date: '2027-01-05', amount: 15000, payment_method: 'cash', product_name: '  كعكة جبن  ',
+    });
+    assert.equal(named.product_name, 'كعكة جبن');
+    const unnamed = sys.createSale({ date: '2027-01-05', amount: 5000, payment_method: 'cash' });
+    assert.equal(unnamed.product_name, '');
+    sys.updateSale(named.id, { amount: 16000 });
+    assert.equal(sys.listSales({ from: '2027-01-05', to: '2027-01-05' })
+      .find((row) => row.id === named.id).product_name, 'كعكة جبن');
+    sys.updateSale(named.id, { product_name: '' });
+    assert.equal(sys.listSales().find((row) => row.id === named.id).product_name, '');
+    assertIntegrity(sys);
+  });
+
   it('editing cash sale to credit voids old journal, applies new balances once, and salesSummary is accurate', (t) => {
     const sys = makeSys(t);
     const s1 = sys.createSale({ date: '2027-01-05', amount: 10000, payment_method: 'cash' });

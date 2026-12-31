@@ -77,6 +77,8 @@ export const ar = {
     amount: 'المبلغ',
     amountNis: 'المبلغ (شيكل)',
     paymentMethod: 'طريقة الدفع',
+    productName: 'اسم المنتج',
+    productNameOptional: 'اسم المنتج (اختياري)',
     notes: 'ملاحظات',
     notesOptional: 'ملاحظات (اختياري)',
     supplier: 'المورد',

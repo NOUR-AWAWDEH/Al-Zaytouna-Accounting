@@ -15,6 +15,7 @@ function validateInput(db, data) {
     saleDate,
     amount,
     paymentMethod,
+    productName: normalizeText(data.product_name ?? data.productName),
     notes: normalizeText(data.notes),
   };
 }
@@ -39,8 +40,8 @@ export function createSale(db, data) {
   const input = validateInput(db, data);
   return withTransaction(db, () => {
     assertDateEditable(db, input.saleDate);
-    const res = db.prepare(`INSERT INTO sales (sale_date, amount, payment_method, notes)
-      VALUES (?, ?, ?, ?)`).run(input.saleDate, input.amount, input.paymentMethod, input.notes);
+    const res = db.prepare(`INSERT INTO sales (sale_date, product_name, amount, payment_method, notes)
+      VALUES (?, ?, ?, ?, ?)`).run(input.saleDate, input.productName, input.amount, input.paymentMethod, input.notes);
     const id = Number(res.lastInsertRowid);
     postJournal(db, {
       entryDate: input.saleDate,
@@ -60,9 +61,9 @@ export function updateSale(db, id, data) {
     const input = validateInput(db, { ...existing, ...data });
     assertDateEditable(db, input.saleDate);
     voidJournal(db, 'sale', id, 'تعديل عملية بيع');
-    db.prepare(`UPDATE sales SET sale_date = ?, amount = ?, payment_method = ?, notes = ?,
+    db.prepare(`UPDATE sales SET sale_date = ?, product_name = ?, amount = ?, payment_method = ?, notes = ?,
       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`)
-      .run(input.saleDate, input.amount, input.paymentMethod, input.notes, id);
+      .run(input.saleDate, input.productName, input.amount, input.paymentMethod, input.notes, id);
     postJournal(db, {
       entryDate: input.saleDate,
       referenceType: 'sale',

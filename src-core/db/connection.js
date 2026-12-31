@@ -30,6 +30,11 @@ export function openDatabase(dbPath) {
     db.exec('PRAGMA journal_mode = WAL');
   }
   db.exec(SCHEMA_SQL);
+  // Safe additive migration for databases created before optional sale product names existed.
+  const saleColumns = db.prepare('PRAGMA table_info(sales)').all().map((c) => c.name);
+  if (!saleColumns.includes('product_name')) {
+    db.exec("ALTER TABLE sales ADD COLUMN product_name TEXT NOT NULL DEFAULT ''");
+  }
   // Safe additive migration for databases created before manual COGS entries existed.
   const movementColumns = db.prepare('PRAGMA table_info(inventory_movements)').all().map((c) => c.name);
   if (!movementColumns.includes('cogs_entry_id')) {

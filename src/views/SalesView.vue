@@ -22,7 +22,7 @@ const summaries = ref({ daily: null, monthly: null, annual: null });
 
 const form = ref(emptyForm());
 function emptyForm() {
-  return { date: defaultEntryDate(), amount: '', payment_method: 'cash', notes: '' };
+  return { date: defaultEntryDate(), product_name: '', amount: '', payment_method: 'cash', notes: '' };
 }
 
 const range = ref({ preset: 'month', ...resolvePresetRange('month') });
@@ -36,6 +36,7 @@ const tableTotals = computed(() => ({
 
 const columns = [
   { key: 'sale_date', label: ar.fields.date, type: 'date', width: '150px' },
+  { key: 'product_name', label: ar.fields.productName },
   { key: 'amount', label: ar.fields.amountNis, type: 'money', strong: true },
   { key: 'payment_method', label: ar.fields.paymentMethod },
   { key: 'notes', label: ar.fields.notes },
@@ -94,6 +95,7 @@ function startEdit(row) {
   editingId.value = row.id;
   form.value = {
     date: row.sale_date,
+    product_name: row.product_name || '',
     amount: String(Number((row.amount / 100).toFixed(2))),
     payment_method: row.payment_method,
     notes: row.notes || '',
@@ -120,6 +122,7 @@ async function submitForm() {
   try {
     const payload = {
       date: form.value.date,
+      product_name: form.value.product_name.trim(),
       amount: amountAgorots,
       payment_method: form.value.payment_method,
       notes: form.value.notes.trim(),
@@ -215,6 +218,10 @@ onMounted(refreshAll);
             <input id="sale-date" v-model="form.date" type="date" dir="ltr" :min="startDate" required />
           </div>
           <div class="form-field">
+            <label for="sale-product">{{ ar.fields.productNameOptional }}</label>
+            <input id="sale-product" v-model="form.product_name" type="text" maxlength="200" :placeholder="ar.fields.productNameOptional" />
+          </div>
+          <div class="form-field">
             <label for="sale-amount">{{ ar.fields.amountNis }} <span class="req">*</span></label>
             <MoneyInput id="sale-amount" v-model="form.amount" required />
           </div>
@@ -272,6 +279,9 @@ onMounted(refreshAll);
           :totals="tableTotals"
           :empty-text="ar.messages.emptyFiltered"
         >
+          <template #cell-product_name="{ row }">
+            <span>{{ row.product_name || '—' }}</span>
+          </template>
           <template #cell-payment_method="{ row }">
             <span class="badge" :class="row.payment_method === 'cash' ? 'badge-success' : 'badge-warning'">
               {{ ar.paymentMethods[row.payment_method] || '—' }}
