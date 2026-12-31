@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { call } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
+import { authState } from '../auth/state.js';
 import { formatMoney, resolvePresetRange, sanitizeDecimalInput } from '../utils/format.js';
 import { notifyError, notifySuccess, startDate } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
@@ -18,6 +19,7 @@ function isSystemProtected(acc) {
   return !acc.parent_code || SEEDED_SYSTEM_SUBCODES.has(acc.code);
 }
 
+const canAddSubaccount = computed(() => authState.user?.role === 'owner');
 const activeTab = ref('accounts');
 const loadingAccounts = ref(false);
 const loadingJournal = ref(false);
@@ -273,7 +275,13 @@ onMounted(() => {
           <button type="button" class="tab-btn" :class="{ active: activeTab === 'journal' }" @click="onTabChange('journal')">
             {{ ar.accountsView.tabJournal }}
           </button>
-          <button type="button" class="tab-btn" :class="{ active: activeTab === 'add' }" @click="onTabChange('add')">
+          <button
+            v-if="canAddSubaccount"
+            type="button"
+            class="tab-btn"
+            :class="{ active: activeTab === 'add' }"
+            @click="onTabChange('add')"
+          >
             {{ ar.accountsView.tabAddSub }}
           </button>
         </div>

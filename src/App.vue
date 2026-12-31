@@ -4,7 +4,7 @@ import { ar } from './i18n/ar.js';
 import { formatDate, formatFullDate, todayIso } from './utils/format.js';
 import { call } from './api/bridge.js';
 import { authState } from './auth/state.js';
-import { appState, businessName, loadSettings, notifyInfo, setActiveModule, syncModuleFromHash } from './stores/app.js';
+import { appState, businessName, loadSettings, loadOwnerSettings, notifyInfo, setActiveModule, syncModuleFromHash } from './stores/app.js';
 import Sidebar from './components/Sidebar.vue';
 import Icon from './components/Icon.vue';
 import Toast from './components/Toast.vue';
@@ -91,17 +91,21 @@ async function afterAuthentication() {
     const result = await call('run_scheduled_backup', {}).catch(() => null);
     if (result?.created) {
       notifyInfo(ar.settingsView.autoBackupCreatedMsg);
-      await loadSettings().catch(() => {});
+      await loadOwnerSettings().catch(() => {});
     }
   }
-  try {
-    const cashStatus = await call('get_cash_status', { date: todayIso() });
-    const earliestUnclosed = cashStatus?.earliest_unclosed_date;
-    if (earliestUnclosed && earliestUnclosed < todayIso()) {
-      notifyInfo(`${ar.cash.startupMissed} ${formatDate(earliestUnclosed)} — ${ar.cash.unclosedWarning}`);
+  // Cash status is an accounting/owner capability; read-only users cannot
+  // call get_cash_status, so skip the startup check for them.
+  if (authState.user?.role === 'owner' || authState.user?.role === 'accountant') {
+    try {
+      const cashStatus = await call('get_cash_status', { date: todayIso() });
+      const earliestUnclosed = cashStatus?.earliest_unclosed_date;
+      if (earliestUnclosed && earliestUnclosed < todayIso()) {
+        notifyInfo(`${ar.cash.startupMissed} ${formatDate(earliestUnclosed)} — ${ar.cash.unclosedWarning}`);
+      }
+    } catch {
+      // Startup should remain usable if a non-critical cash status read fails.
     }
-  } catch {
-    // Startup should remain usable if a non-critical cash status read fails.
   }
 }
 

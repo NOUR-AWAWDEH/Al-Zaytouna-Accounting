@@ -20,11 +20,12 @@ const OWNER_ONLY = new Set([
 
 const READ_ONLY = new Set([
   'health', 'get_dashboard', 'get_accounts', 'get_trial_balance',
+  'get_journal', 'get_public_settings',
   'get_report_list', 'get_report', 'get_all_reports',
 ]);
 
 const ACCOUNTANT_READ = new Set([
-  'get_cash_balance', 'get_journal', 'creditor_statement',
+  'get_cash_balance', 'creditor_statement',
   'list_sales', 'sales_summary',
   'list_purchases', 'purchases_summary', 'list_inventory', 'list_cogs_entries', 'list_wastage_entries', 'wastage_summary',
   'list_expenses', 'expenses_summary', 'list_funding', 'funding_summary',

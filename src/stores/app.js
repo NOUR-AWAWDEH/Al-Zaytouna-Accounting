@@ -88,6 +88,22 @@ export function notifyError(err) {
 
 export async function loadSettings() {
   try {
+    // Public settings only: available to every authenticated role.
+    const data = await call('get_public_settings');
+    appState.settings = { ...appState.settings, ...data };
+    appState.settingsLoaded = true;
+    appState.connectionError = '';
+    syncPresetAnchor();
+    return appState.settings;
+  } catch (err) {
+    appState.connectionError = err?.message || ar.messages.connectionBanner;
+    throw err;
+  }
+}
+
+/** Loads the full owner-only settings (backup status, process log, etc.). */
+export async function loadOwnerSettings() {
+  try {
     const data = await call('get_settings');
     appState.settings = { ...appState.settings, ...data };
     appState.settingsLoaded = true;

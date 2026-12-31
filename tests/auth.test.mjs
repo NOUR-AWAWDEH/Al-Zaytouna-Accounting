@@ -128,6 +128,17 @@ describe('Local authentication and role authorization', () => {
     }, readerSession.data.access_token);
     assert.equal(denied.ok, false);
     assert.equal(denied.error.code, 'PERMISSION_DENIED');
+    // Read-only users can load public UI settings and view the chart of
+    // accounts journal without producing permission errors.
+    const readerToken = readerSession.data.access_token;
+    assert.equal(command(dbPath, 'get_settings', {}, readerToken).error.code, 'PERMISSION_DENIED');
+    const publicSettings = command(dbPath, 'get_public_settings', {}, readerToken);
+    assert.equal(publicSettings.ok, true, publicSettings.error?.message_ar);
+    assert.equal(typeof publicSettings.data.business_name, 'string');
+    assert.equal('auto_backup_enabled' in publicSettings.data, false);
+    assert.equal(command(dbPath, 'get_journal', {}, readerToken).ok, true);
+    assert.equal(command(dbPath, 'get_accounts', {}, readerToken).ok, true);
+    assert.equal(command(dbPath, 'get_cash_status', {}, readerToken).error.code, 'PERMISSION_DENIED');
     const after = ctx.open('auth-permissions.sqlite');
     const countAfter = Number(after.rawDb.prepare('SELECT COUNT(*) AS count FROM sales').get().count);
     after.close();

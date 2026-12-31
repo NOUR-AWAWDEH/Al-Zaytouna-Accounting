@@ -37,6 +37,7 @@ export function createSystem(dbPath) {
     // Dashboard & settings
     getDashboard: (date) => dashboard.getDashboard(db, date),
     getSettings: () => settings.getSettings(db),
+    getPublicSettings: () => settings.getPublicSettings(db),
     updateSettings: (updates) => settings.updateSettings(db, updates),
     getAccounts: (asOfDate) => settings.getAccounts(db, asOfDate),
     getJournal: (filters) => settings.getJournalEntries(db, filters),
@@ -163,6 +164,7 @@ const COMMAND_MAP = Object.freeze({
   health: (sys) => sys.health(),
   get_dashboard: (sys, p) => sys.getDashboard(p?.date),
   get_settings: (sys) => sys.getSettings(),
+  get_public_settings: (sys) => sys.getPublicSettings(),
   update_settings: (sys, p) => sys.updateSettings(p),
   get_accounts: (sys, p) => sys.getAccounts(p?.asOfDate),
   get_journal: (sys, p) => sys.getJournal(p),

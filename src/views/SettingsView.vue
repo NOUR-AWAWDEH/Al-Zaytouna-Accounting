@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue';
 import { call, isTauri, pickFilePath, setAutoBackupSchedule } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
 import { formatBytes, formatDate, todayIso } from '../utils/format.js';
-import { appState, loadSettings, notifyError, notifyInfo, notifySuccess, notifyWarning } from '../stores/app.js';
+import { appState, loadOwnerSettings as loadSettings, notifyError, notifyInfo, notifySuccess, notifyWarning } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
 import Modal from '../components/Modal.vue';
 import Icon from '../components/Icon.vue';

@@ -10,6 +10,18 @@ export function getSettings(db) {
   return Object.fromEntries(rows.map((r) => [r.key, r.value]));
 }
 
+// Non-sensitive settings every authenticated role needs to render the UI
+// (business name, accounting start date, currency, software name).
+const PUBLIC_SETTING_KEYS = Object.freeze([
+  'business_name', 'accounting_start_date', 'currency', 'software_name',
+]);
+
+export function getPublicSettings(db) {
+  const placeholders = PUBLIC_SETTING_KEYS.map(() => '?').join(', ');
+  const rows = db.prepare(`SELECT key, value FROM settings WHERE key IN (${placeholders})`).all(...PUBLIC_SETTING_KEYS);
+  return Object.fromEntries(rows.map((r) => [r.key, r.value]));
+}
+
 export function updateSettings(db, updates = {}) {
   return withTransaction(db, () => {
     const allowed = ['business_name', 'accounting_start_date'];
