@@ -1210,7 +1210,7 @@ Implemented a proper fiscal year-end closing system in the offline Arabic RTL ac
 
 ---
 
-# New Task: Annual Financial Reporting Package (Planned 2027-01-01 — Approved in Principle)
+# Completed Feature: Annual Financial Reporting Package (Completed 2027-01-01)
 
 ## Goal
 
@@ -1218,8 +1218,8 @@ Build a complete annual financial reporting package inside the offline Arabic RT
 
 ## Status and conditions
 
-- The plan is approved in principle. Implementation has **not** started and awaits final approval before Phase 1.
-- Keep the six-phase sequence below; do not proceed to the next phase until each phase passes its focused tests, the full test suite, closing checks, and historical-report checks.
+- **Completed 2027-01-01 in all six phases** (foundation, statements, financial control, ratios/checklist/anomaly, performance analyses, UI/export/print/docs). The original six-phase plan and conditions are preserved below for reference.
+- The implementation follows the six-phase sequence below; every phase passed its focused tests, the full test suite, closing checks, and historical-report checks before the next phase began.
 - Preserve existing accounting records, closing behavior, fiscal-year locks, and the existing 105-test baseline.
 - Do **not** add new fiscal-year closing blockers without explicit approval. Checklist reconciliation/inventory/COGS issues remain warnings only.
 - Do **not** add customer management, production/recipe, stocktake, or bank modules as part of this reporting task.
@@ -1466,3 +1466,13 @@ No phase is bypassed. Each phase must pass its focused tests, the complete suite
 - `src/style.css`: report and print styles.
 - `tests/fiscal-years.test.mjs`: closing and historical-report regression coverage.
 - `tests/cash-reports.test.mjs`: existing report, cash, CSV coverage.
+
+## Implementation completed (2027-01-01)
+
+- **Status:** All six phases implemented and verified; the 29 new annual tests plus the full suite pass **134/134** and `npm run build:web` succeeds. The Windows PC build (`npm run build`) also succeeded and produced `src-tauri/target/release/bundle/nsis/Al-Zaytouna Accounting_1.0.0_x64-setup.exe`.
+- **Core:** `src-core/services/annual-reports.js` (registry, dispatcher, `get_annual_report_list`, `get_annual_report`, `get_annual_package`) and `src-core/services/annual/` (`context`, `profit-and-loss`, `financial-position`, `trial-balance`, `cash-flow`, `inventory`, `receivables`, `payables`, `cash-reconciliation`, `anomaly`, `checklist`, `ratios`, `performance`, `summary`). Commands are registered in `src-core/index.js`, declared read-only in `src-core/auth/permissions.js`, and available to owner, accountant, and read-only roles.
+- **Reports delivered:** landing `annual_summary` plus the 19 detailed reports exactly as specified: `annual_profit_and_loss`, `annual_financial_position`, `annual_trial_balance`, `general_ledger`, `annual_cash_flow`, `statement_of_changes_in_equity`, `opening_balances`, `annual_sales_analysis`, `annual_expense_analysis`, `annual_purchases_analysis`, `annual_wastage_analysis`, `year_end_inventory_valuation`, `monthly_financial_trend`, `annual_receivables`, `annual_payables_debts`, `annual_cash_reconciliation`, `account_anomaly_review`, `year_end_checklist`, `annual_financial_ratios`.
+- **Accounting corrections verified:** gross profit = 401 - 501 only with 402 shown separately below; closed-year P&L excludes `year_end_close`; annual cash flow separates actual flows from `cash_session` reconciliation adjustments and reconciles physical-count/derived balances; inventory valuation is historical book value from movements and never physical; AR report separates ledger control, credit-sales records, and dated recoverable advances with the mandatory Arabic disclosure; AP report uses dated payments up to year-end; ratios include formula, sources, result or unavailable reason, explanation, and data-quality warning with all guards; checklist and anomaly warnings add no new closing blockers.
+- **UI and export:** `src/views/AnnualReportsView.vue` (fiscal-year selector, report cards, KPIs, warnings, section tables, charts, ratio cards, auxiliary proxy, CSV export with UTF-8 BOM, report and package print), periodic/annual tabs in `src/views/ReportsView.vue`, checklist summary/detail in `src/views/FiscalYearsView.vue`, Arabic strings in `src/i18n/ar.js`, styles and print rules in `src/style.css`, CSV helpers in `src/utils/reportUtils.js` and `src/utils/format.js`.
+- **No schema migration** was needed; existing accounting records, closing behavior, fiscal-year locks, and the existing 105-test baseline were preserved.
+- **Tests:** `tests/annual-foundation.test.mjs`, `tests/annual-statements.test.mjs`, `tests/annual-control.test.mjs`, `tests/annual-ratios.test.mjs`, `tests/annual-performance.test.mjs`, `tests/annual-package.test.mjs`.
