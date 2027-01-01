@@ -1624,3 +1624,42 @@ CREATE INDEX IF NOT EXISTS idx_pricing_analyses_created
 - **Ingredient breakdown (2027-01-01):** the form now accepts multiple raw-material ingredient rows (name, optional quantity/unit e.g. «1 غرام», line cost up to 5 decimals); their costs are summed automatically into «تكلفة المواد الخام التقديرية (شيكل)» and drive the percentage/color. Ingredients are saved per analysis in `pricing_analyses.ingredients_json` (safe additive migration; legacy rows default to `[]`) and shown in the saved table.
 - **Edit saved analyses (2027-01-01):** each saved scenario can be edited (product name, selling price, ingredient rows) via `update_pricing_analysis`; the UI loads the scenario into the form with «حفظ التعديلات» / «إلغاء التعديل». Permissions: owner/accountant update, read-only denied; still analysis-only with no accounting side effects. Full suite passes **143/143** and `npm run build:web` succeeds.
 - **Recipe costing upgrade (2027-01-01):** ingredient lines now store quantity (up to 3 decimals) + unit (غرام/كغ/مل/لتر/قطعة/وحدة), unit price (up to 5 decimals) + price unit, and the line cost is computed automatically with same-family unit conversion (e.g. 200 غرام × 5₪/كغ = 1₪). Added batch yield (`batch_yield`, per-piece cost), per-piece packaging cost (`packaging_cost_units`), target material percentage (`target_percentage_bp`, default 30%), and derived profit metrics (per piece/batch profit, profit margin, total cost %, suggested selling price to hit the target). All new columns are additive in `pricing_analyses` with safe migrations; percentage/color rules remain per-piece material cost ÷ selling price with the same exact 28%/35% boundaries. Full suite passes **145/145** and `npm run build:web` succeeds.
+
+---
+
+# New Task: Pricing Analysis — Recipe Costing Upgrade (Completed 2027-01-01)
+
+## Goal
+
+Upgrade the standalone **«تحليل التسعير»** tool from a manual material-cost calculator into a practical recipe-costing estimator that helps the owner answer real pricing questions: how much does one piece cost, how much profit does it make, and what selling price is needed to hit a target material percentage. The feature remains **ANALYSIS ONLY**: it never creates, modifies, or deletes journal entries, inventory movements, cash, sales, purchases, expenses, wastage, liabilities, or any other accounting data, and stays fully offline with Arabic RTL UI.
+
+## Implemented requirements
+
+1. **Ingredient quantity × unit price with unit conversion:** each ingredient row accepts name, quantity (up to 3 decimals), used unit (`غرام` / `كغ` / `مل` / `لتر` / `قطعة` / `وحدة`), unit price (up to 5 decimals) and price unit. The line cost is computed automatically in the core and frontend preview with same-family conversion (mass, volume, count); mismatched families or unknown units are rejected. Example: `200 غرام × 5₪/كغ = 1₪`.
+2. **Batch yield:** «عدد القطع في الدفعة (حبة)» divides the batch material total per piece; the percentage/color now uses **per-piece material cost ÷ selling price**, keeping exact integer boundaries 28% / 35% (`green < 28%`, `yellow 28%–35%` inclusive, `red > 35%`).
+3. **Packaging cost per piece:** «تكلفة التغليف للقطعة (شيكل)» is added to total cost per piece and profit metrics while remaining separate from the material-cost percentage.
+4. **Profit and pricing summary:** live cards show batch material total, material per piece, packaging per piece, total cost per piece, profit per piece, profit margin %, total batch profit, total cost %, and suggested selling price for the configured target material percentage (default 30%, rounded up to the nearest agora).
+5. **Editing saved analyses:** saved scenarios keep full editability (product, selling price, yield, packaging, target %, ingredient rows) via `update_pricing_analysis`; legacy ingredient rows are converted into the new structured format when edited.
+6. **Additive schema & safe migration:** `pricing_analyses` gains `batch_yield` (default 1), `packaging_cost_units` (default 0) and `target_percentage_bp` (default 3000) via additive migration in `src-core/db/connection.js`; existing rows keep working with no data loss.
+7. **Validation:** Arabic errors for invalid yield (`INVALID_BATCH_YIELD`), packaging (`INVALID_PACKAGING_COST`), target percentage (`INVALID_TARGET_PERCENTAGE`), and ingredient quantity/unit/price issues (`INVALID_INGREDIENT`); writes are atomic and invalid updates leave the saved row unchanged.
+8. **Isolation & permissions unchanged:** service only touches `pricing_analyses`; owner/accountant write, read-only view only; no accounting side effects.
+
+## Key files
+
+- `src-core/services/pricing.js` — unit definitions/conversion, structured ingredient storage, batch yield, packaging, target %, derived metrics and validation.
+- `src/utils/pricing.js` — matching frontend live-preview helpers (`computeIngredientCostUnits`, `computePricingMetrics`, unit/quantity parsers).
+- `src/views/PricingView.vue` — Arabic RTL form with ingredient quantity/unit/price rows, batch yield, packaging, target %, summary cards, and updated saved table.
+- `src-core/db/schema.sql` / `src-core/db/connection.js` — additive columns and migration.
+- `src/i18n/ar.js`, `src/style.css` — new Arabic strings and responsive pricing styles.
+- `tests/pricing.test.mjs` — unit conversion, batch/packaging/profit/target calculations, validation, migration, edit, boundaries, isolation and permissions.
+- `README.md`, `agent.md`, `projectTasks.md` — synchronized documentation.
+
+## Acceptance tests (verified)
+
+- `200 غرام × 5₪/كغ = 1₪`, volume and piece conversions work, and mismatched unit families are rejected.
+- Batch yield calculates per-piece cost and keeps the exact 28%/35% classification boundaries.
+- Packaging, profit per piece, profit margin, batch profit and suggested selling price match the core and frontend preview.
+- New columns migrate safely onto legacy databases; saved rows remain readable/editable.
+- Invalid yield/packaging/target/ingredient inputs return Arabic errors and leave data unchanged.
+- No accounting side effects; role permissions unchanged.
+- `tests/pricing.test.mjs` passes **11/11**; full `npm test` passes **145/145**; `npm run build:web` succeeds.
