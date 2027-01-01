@@ -44,6 +44,7 @@ export function openDatabase(dbPath) {
   migrateInventoryMovementsWastage(db);
   db.exec('CREATE INDEX IF NOT EXISTS idx_inventory_movements_wastage ON inventory_movements(wastage_entry_id)');
   migrateCashSessionsClosing(db);
+  migratePricingAnalysisMaterialUnits(db);
 
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -193,6 +194,33 @@ function migrateCashSessionsClosing(db) {
     throw error;
   } finally {
     db.exec('PRAGMA foreign_keys = ON');
+  }
+}
+
+/**
+ * Adds the higher-precision material cost column to pricing_analyses on
+ * databases created before it existed. Existing agorot values are converted
+ * exactly (1 agorot = 1000 units at 100000 units per NIS).
+ */
+function migratePricingAnalysisMaterialUnits(db) {
+  const table = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'pricing_analyses'").get();
+  if (!table) return;
+  const cols = db.prepare('PRAGMA table_info(pricing_analyses)').all().map((c) => c.name);
+  if (!cols.includes('material_cost_units')) {
+    db.exec('ALTER TABLE pricing_analyses ADD COLUMN material_cost_units INTEGER NOT NULL DEFAULT 0 CHECK (material_cost_units >= 0)');
+    db.exec('UPDATE pricing_analyses SET material_cost_units = material_cost_agorots * 1000');
+  }
+  if (!cols.includes('ingredients_json')) {
+    db.exec("ALTER TABLE pricing_analyses ADD COLUMN ingredients_json TEXT NOT NULL DEFAULT '[]'");
+  }
+  if (!cols.includes('batch_yield')) {
+    db.exec('ALTER TABLE pricing_analyses ADD COLUMN batch_yield INTEGER NOT NULL DEFAULT 1 CHECK (batch_yield >= 1)');
+  }
+  if (!cols.includes('packaging_cost_units')) {
+    db.exec('ALTER TABLE pricing_analyses ADD COLUMN packaging_cost_units INTEGER NOT NULL DEFAULT 0 CHECK (packaging_cost_units >= 0)');
+  }
+  if (!cols.includes('target_percentage_bp')) {
+    db.exec('ALTER TABLE pricing_analyses ADD COLUMN target_percentage_bp INTEGER NOT NULL DEFAULT 3000 CHECK (target_percentage_bp BETWEEN 1 AND 10000)');
   }
 }
 

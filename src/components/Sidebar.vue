@@ -12,8 +12,8 @@ const props = defineProps({
 const allowed = computed(() => {
   if (props.role === 'owner') return ar.nav;
   const keys = props.role === 'accountant'
-    ? new Set(['dashboard', 'sales', 'purchases', 'wastage', 'expenses', 'funding', 'withdrawals', 'liabilities', 'cash', 'fiscalYears', 'reports', 'accounts'])
-    : new Set(['dashboard', 'fiscalYears', 'reports', 'accounts']);
+    ? new Set(['dashboard', 'sales', 'purchases', 'wastage', 'expenses', 'funding', 'withdrawals', 'liabilities', 'cash', 'fiscalYears', 'reports', 'pricing', 'accounts'])
+    : new Set(['dashboard', 'fiscalYears', 'reports', 'pricing', 'accounts']);
   return ar.nav.filter((item) => keys.has(item.key));
 });
 

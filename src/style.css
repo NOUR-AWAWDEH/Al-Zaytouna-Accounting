@@ -3774,3 +3774,274 @@ input[type="radio"] {
     background: #8a2f1c !important;
   }
 }
+
+/* ==========================================================================
+   Pricing Analysis (تحليل التسعير) — analysis-only page
+   ========================================================================== */
+
+.pricing-result-field {
+  justify-content: flex-end;
+}
+
+.pricing-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 42px;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  font-weight: 600;
+}
+
+.pricing-result-percent {
+  font-size: 1.35rem;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+
+.pricing-result-badge {
+  font-size: 0.82rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.pricing-result-empty {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.pricing-level-green {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  color: var(--success-text);
+}
+
+.pricing-level-green .pricing-result-badge {
+  background: #ffffff;
+  border-color: var(--success-border);
+}
+
+.pricing-level-yellow {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+  color: var(--warning-text);
+}
+
+.pricing-level-yellow .pricing-result-badge {
+  background: #ffffff;
+  border-color: var(--warning-border);
+}
+
+.pricing-level-red {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.pricing-level-red .pricing-result-badge {
+  background: #ffffff;
+  border-color: var(--danger-border);
+}
+
+.pricing-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pricing-legend-title {
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
+.pricing-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pricing-chip-green {
+  background: var(--success-bg);
+  color: var(--success-text);
+  border-color: var(--success-border);
+}
+
+.pricing-chip-yellow {
+  background: var(--warning-bg);
+  color: var(--warning-text);
+  border-color: var(--warning-border);
+}
+
+.pricing-chip-red {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+  border-color: var(--danger-border);
+}
+
+.pricing-delete-target {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+}
+
+.pricing-ingredients {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.pricing-ingredients-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.pricing-ingredients-head h4 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.pricing-batch-grid {
+  margin-top: 12px;
+}
+
+.pricing-ingredients-hint {
+  margin: -4px 0 10px;
+}
+
+.pricing-ingredient-row {
+  display: grid;
+  grid-template-columns:
+    minmax(140px, 1.7fr)
+    minmax(80px, 0.8fr)
+    minmax(85px, 0.85fr)
+    minmax(95px, 0.95fr)
+    minmax(85px, 0.85fr)
+    minmax(100px, 0.95fr)
+    auto;
+  gap: 10px;
+  align-items: end;
+  padding: 10px;
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-cream);
+}
+
+.pricing-line-cost {
+  min-height: 40px;
+  padding: 6px 12px;
+  font-size: 0.88rem;
+  white-space: nowrap;
+}
+
+.pricing-ingredient-actions {
+  padding-bottom: 6px;
+}
+
+.pricing-total-grid {
+  margin-top: 12px;
+}
+
+.pricing-total-box {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-cream);
+  font-weight: 700;
+}
+
+.pricing-ingredient-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pricing-ingredient-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-cream);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.pricing-summary {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+}
+
+.pricing-summary h4 {
+  margin: 0 0 10px;
+  font-size: 0.95rem;
+}
+
+.pricing-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pricing-summary-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-cream);
+}
+
+.pricing-summary-label {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.pricing-summary-value {
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+@media (max-width: 1100px) {
+  .pricing-ingredient-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pricing-ingredient-actions {
+    padding-bottom: 0;
+  }
+
+  .pricing-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .pricing-ingredient-row,
+  .pricing-summary-grid {
+    grid-template-columns: 1fr;
+  }
+}

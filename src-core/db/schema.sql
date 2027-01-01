@@ -418,3 +418,21 @@ CREATE INDEX IF NOT EXISTS idx_fiscal_years_status ON fiscal_years(status, year_
 CREATE UNIQUE INDEX IF NOT EXISTS uq_fiscal_year_closing_journal
   ON fiscal_years(closing_journal_entry_id)
   WHERE closing_journal_entry_id IS NOT NULL;
+
+-- Pricing analysis: standalone, analysis-only scenarios. Never referenced by
+-- accounting tables and never posts journal entries or inventory movements.
+CREATE TABLE IF NOT EXISTS pricing_analyses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_name TEXT NOT NULL CHECK (length(trim(product_name)) > 0),
+  selling_price_agorots INTEGER NOT NULL CHECK (selling_price_agorots > 0),
+  material_cost_agorots INTEGER NOT NULL CHECK (material_cost_agorots >= 0),
+  material_cost_units INTEGER NOT NULL DEFAULT 0 CHECK (material_cost_units >= 0),
+  ingredients_json TEXT NOT NULL DEFAULT '[]',
+  batch_yield INTEGER NOT NULL DEFAULT 1 CHECK (batch_yield >= 1),
+  packaging_cost_units INTEGER NOT NULL DEFAULT 0 CHECK (packaging_cost_units >= 0),
+  target_percentage_bp INTEGER NOT NULL DEFAULT 3000 CHECK (target_percentage_bp BETWEEN 1 AND 10000),
+  created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_pricing_analyses_created
+  ON pricing_analyses(created_at DESC, id DESC);

@@ -26,6 +26,7 @@ const READ_ONLY = new Set([
   'list_fiscal_years', 'get_fiscal_year_close_preview', 'get_fiscal_year_opening_balances',
   'get_report_list', 'get_report', 'get_all_reports',
   'get_annual_report_list', 'get_annual_report', 'get_annual_package',
+  'list_pricing_analyses',
 ]);
 
 const ACCOUNTANT_READ = new Set([
@@ -46,6 +47,7 @@ const ACCOUNTANT_WRITE = new Set([
   'create_withdrawal', 'update_withdrawal', 'void_withdrawal', 'settle_withdrawal',
   'create_liability', 'update_liability', 'void_liability', 'record_liability_payment', 'void_liability_payment',
   'close_cash_session',
+  'create_pricing_analysis', 'update_pricing_analysis', 'delete_pricing_analysis',
 ]);
 
 const KNOWN_PROTECTED_COMMANDS = new Set([

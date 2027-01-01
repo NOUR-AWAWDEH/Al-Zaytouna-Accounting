@@ -1476,3 +1476,151 @@ No phase is bypassed. Each phase must pass its focused tests, the complete suite
 - **UI and export:** `src/views/AnnualReportsView.vue` (fiscal-year selector, report cards, KPIs, warnings, section tables, charts, ratio cards, auxiliary proxy, CSV export with UTF-8 BOM, report and package print), periodic/annual tabs in `src/views/ReportsView.vue`, checklist summary/detail in `src/views/FiscalYearsView.vue`, Arabic strings in `src/i18n/ar.js`, styles and print rules in `src/style.css`, CSV helpers in `src/utils/reportUtils.js` and `src/utils/format.js`.
 - **No schema migration** was needed; existing accounting records, closing behavior, fiscal-year locks, and the existing 105-test baseline were preserved.
 - **Tests:** `tests/annual-foundation.test.mjs`, `tests/annual-statements.test.mjs`, `tests/annual-control.test.mjs`, `tests/annual-ratios.test.mjs`, `tests/annual-performance.test.mjs`, `tests/annual-package.test.mjs`.
+
+---
+
+# Feature: Pricing Analysis — «تحليل التسعير» (Completed 2027-01-01)
+
+## Goal
+
+Add a simple, standalone **Pricing Analysis** feature («تحليل التسعير») to the offline Arabic RTL application. The user enters a product name, a proposed selling price (NIS), and an estimated raw-material cost (NIS); the system calculates the material cost percentage and color-codes it, and can optionally save multiple analysis scenarios and delete them.
+
+This feature is **ANALYSIS ONLY**. It must never create, modify, or delete any accounting data, and it must not be linked to real system costs or COGS in this first version. The system remains fully offline with Arabic RTL UI and the existing Vue 3 + Vite + Tauri + SQLite + `src-core` architecture.
+
+## Strict constraints
+
+1. Never create, modify, or delete journal entries, inventory movements, cash, sales, purchases, expenses, wastage, liabilities, or any other accounting record.
+2. Do not modify any existing table, service, report, command, or permission in a way that affects current functionality. All changes to existing files are strictly additive.
+3. No automatic journal entries and no inventory effects.
+4. No link to COGS (501), Inventory (104), sales, purchases, or any real cost from the system in this version.
+5. All calculations live in the frontend or in a completely isolated new core service.
+6. Create a new table only if needed, using safe migration (`CREATE TABLE IF NOT EXISTS`).
+7. Fully offline, Arabic UI, full RTL, consistent with existing architecture and UI patterns.
+
+## Proposed database table
+
+Append to `src-core/db/schema.sql` (executed on every startup, so existing databases receive the table safely; no `ALTER TABLE`, no change to `src-core/db/connection.js`):
+
+```sql
+CREATE TABLE IF NOT EXISTS pricing_analyses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  product_name TEXT NOT NULL CHECK (length(trim(product_name)) > 0),
+  selling_price_agorots INTEGER NOT NULL CHECK (selling_price_agorots > 0),
+  material_cost_agorots INTEGER NOT NULL CHECK (material_cost_agorots >= 0),
+  created_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_pricing_analyses_created
+  ON pricing_analyses(created_at DESC, id DESC);
+```
+
+- Monetary amounts are stored as integer agorots (1 NIS = 100 agorots), matching every other table.
+- The percentage and color level are **not stored**; they are always derived from the two amounts so they can never become stale.
+- Selling price must be > 0 (prevents division by zero); material cost may be 0 and may exceed the selling price.
+- Deletion is a real delete of an analysis-only row; no accounting table references `pricing_analyses`.
+- `created_by_user_id` is optional metadata only; no effect on users or accounting.
+
+## Calculation and validation rules
+
+- Formula: `percentage = (materialCost ÷ sellingPrice) × 100` (displayed to 2 decimals, Arabic formatting).
+- Classification uses exact integer arithmetic (no floating-point boundary errors):
+  - **Green:** less than 28% (`material × 100 < 28 × price`)
+  - **Yellow:** 28% – 35% inclusive (`28 × price ≤ material × 100 ≤ 35 × price`)
+  - **Red:** above 35% (`material × 100 > 35 × price`)
+- Arabic validation in the core layer: product name required after trimming (max ~120 chars); selling price required, > 0, max 2 decimals; material cost required, ≥ 0, max 2 decimals.
+- A dedicated non-negative amount parser lives inside the new pricing service (`nisToAgorots` in `helpers.js` rejects 0 and must not be modified).
+- `create` and `list` return the computed percentage and color level for each row.
+
+## Commands and permissions (additive)
+
+- New isolated service `src-core/services/pricing.js` exposing save, list, and delete (no imports from journal/inventory/cash/reports).
+- Register in `src-core/index.js` (API methods and `COMMAND_MAP`):
+  - `list_pricing_analyses`
+  - `create_pricing_analysis`
+  - `delete_pricing_analysis`
+- Add the three commands to `src-core/auth/permissions.js` without changing any existing command's access.
+- Proposed role access (to confirm): **owner** and **accountant** can view, save, and delete; **read-only** can view only. Sidebar item visible to all authenticated roles, consistent with «التقارير».
+- No business `process_log` events are added; only the dispatcher's existing generic failure/success logging applies, and no raw payloads are logged.
+
+## UI structure (Arabic RTL)
+
+- New sidebar item **«تحليل التسعير»** after «التقارير» (with its own icon).
+- Page title «تحليل التسعير» with a short note that it is an indicative analysis only and is not linked to accounting figures.
+- Entry form: «اسم المنتج», «سعر البيع المقترح (شيكل)», «تكلفة المواد الخام التقديرية (شيكل)».
+- Live result panel: percentage, colored badge (أخضر / أصفر / أحمر) with Arabic label, and a legend of the three ranges.
+- Actions: «حفظ التحليل» (disabled until inputs are valid), «تفريغ الحقول».
+- Saved scenarios table (newest first): product name, selling price, material cost, cost percentage with colored chip, saved date, delete button with confirmation modal.
+- Empty state when no analyses are saved; toast feedback; all strings in `src/i18n/ar.js`; reuse existing components and styling conventions.
+- New CSS classes are prefixed (`pricing-`) and appended to `src/style.css`; no existing styles changed.
+
+## Files to create
+
+- `src-core/services/pricing.js` — isolated service: validation, save, list, delete, pure calculation/classification helper.
+- `src/views/PricingView.vue` — Arabic RTL page (form, live result, saved scenarios table).
+- `src/utils/pricing.js` — pure frontend helper for live preview while typing.
+- `tests/pricing.test.mjs` — isolated tests (migration, CRUD, validation, thresholds, permissions, no accounting side effects).
+
+## Files to modify (strictly additive)
+
+- `src-core/db/schema.sql` — append the new table and index only.
+- `src-core/index.js` — import pricing service, add three methods and three `COMMAND_MAP` entries only.
+- `src-core/auth/permissions.js` — add the three new commands only.
+- `src/i18n/ar.js` — append `pricingView` strings and one `nav` entry.
+- `src/components/Icon.vue` — add one new icon.
+- `src/components/Sidebar.vue` — allow the new nav key for permitted roles.
+- `src/App.vue` — import/register `PricingView`, add `pricing` to `VIEW_COMPONENTS` and role-visible module lists.
+- `src/style.css` — append pricing-specific styles only.
+- `README.md` / `agent.md` — short documentation update per the synchronization rule.
+
+**Not touched:** `src-core/db/connection.js`, `src-core/accounting/journal.js`, `src-core/db/accounts.js`, every existing service (sales, purchases, cogs, wastage, expenses, funding, withdrawals, liabilities, cash, fiscal-years, reports, annual reports, dashboard, backup, auto-backup, settings, auth), all existing tables and reports, and the Rust/Tauri layer.
+
+## Isolation from accounting logic
+
+- The service only reads/writes `pricing_analyses`; it never imports accounting/journal/inventory/cash modules.
+- No journal postings, no account codes (501/104), no inventory movements, no cash sessions, no `process_log` business events.
+- No foreign keys or references to accounting tables; deleting a row touches only `pricing_analyses`.
+- Saving/deleting triggers no automatic effects anywhere else in the system.
+- The frontend can only mutate through the three new commands and never calls existing write commands.
+- Full-database backups include the new table automatically; restoring an older backup recreates it empty at next startup via `schema.sql` (no backup code change).
+
+## Risks and mitigations
+
+| Risk | Mitigation |
+|---|---|
+| `schema.sql` edit breaks existing DB startup | Append-only `CREATE TABLE IF NOT EXISTS`; test opening a simulated older DB and verify existing tables/data unchanged. |
+| New commands denied (`roleCanRun` rejects unknown commands) or over-permitted | Register in both `COMMAND_MAP` and `permissions.js`; test every role. |
+| Role module lists are hard-coded in `App.vue` and `Sidebar.vue` | Update both together and verify consistency. |
+| Floating-point threshold errors at exactly 28% / 35% | Integer cross-multiplication classification; boundary tests (27.99 green, 28.00 yellow, 35.00 yellow, 35.01 red). |
+| Material cost of 0 rejected or price 0 division by zero | Dedicated parser allowing 0 cost; DB and service enforce price > 0. |
+| Accidental deletion | Confirmation modal before delete; delete restricted to `pricing_analyses` only. |
+| Arabic RTL / style regressions | Only new `pricing-`-prefixed CSS and a new `ar.js` section; no edits to existing styles or strings. |
+| Existing test regression | Existing services untouched; run full `npm test` (current baseline 134/134) plus new pricing tests including a before/after check that journal, inventory, and cash rows and the trial balance are unchanged. |
+
+## Implementation order (after approval)
+
+1. Schema table + isolated service + core tests (including threshold boundaries and no-side-effect checks).
+2. Command registration + permissions + permission tests.
+3. Frontend helper, Arabic strings, view, sidebar/icon wiring.
+4. Full `npm test`, Vite build check, docs update, and report files/results.
+
+## Acceptance tests
+
+- Opening a database (new or pre-existing without the table) creates `pricing_analyses` via `schema.sql` without altering any existing table or data.
+- Saving an analysis stores trimmed product name and agorot amounts; listing returns computed percentage and color level; delete removes only the selected row.
+- Validation rejects empty name, missing/zero/negative price, negative cost, and more than 2 decimals with Arabic errors and writes nothing.
+- Color thresholds: < 28% green, 28%–35% yellow (both boundaries inclusive), > 35% red; display rounded to 2 decimals without misclassifying boundary cases.
+- Saving and deleting analyses leaves all accounting tables (journal entries/lines, inventory movements, cash sessions/movements, sales, purchases, expenses, wastage, liabilities) unchanged; trial balance, P&L, and reports are identical before and after.
+- Permission matrix: owner and accountant can view/save/delete; read-only can view but receives `PERMISSION_DENIED` on save/delete; existing commands keep their current permissions.
+- UI is fully Arabic RTL with colored results and confirmation on delete; `npm test` and `npm run build:web` pass.
+
+## Implementation completed (2027-01-01)
+
+- **Status:** Implemented and verified. `tests/pricing.test.mjs` passes 6/6; full `npm test` passes **140/140**; `npm run build:web` succeeds.
+- **Core:** `src-core/services/pricing.js` (isolated validation/save/list/delete + exact integer threshold classification and NIS→agorot parsing), `pricing_analyses` table appended to `src-core/db/schema.sql` with `CREATE TABLE IF NOT EXISTS`, and additive commands `list_pricing_analyses`, `create_pricing_analysis`, `delete_pricing_analysis` in `src-core/index.js` and `src-core/auth/permissions.js` (owner/accountant write; all roles view; read-only denied writes). No existing command, service, table, or permission changed; no accounting side effects.
+- **UI:** `src/views/PricingView.vue` (Arabic RTL form, live percentage/color result, threshold legend, saved scenarios table with colored chips, confirmed delete modal, read-only notice), `src/utils/pricing.js` (pure live-preview helper), «تحليل التسعير» sidebar entry and icon in `src/i18n/ar.js`, `src/components/Icon.vue`, `src/components/Sidebar.vue` and `src/App.vue`, plus appended `pricing-`-prefixed styles in `src/style.css`.
+- **Tests:** `tests/pricing.test.mjs` covers safe legacy migration, CRUD, derived percentage/level, exact 28%/35% boundaries (core and frontend helpers), Arabic validation errors, no-accounting-side-effect snapshots/health/trial-balance checks, and the role permission matrix.
+- **High-precision material cost input (2027-01-01):** the material cost field only accepts up to 5 decimals (e.g. `0.00001` or `0.2`) while selling price stays at 2 decimals. Material cost is stored exactly in integer units of 1/100000 NIS (`pricing_analyses.material_cost_units`, with safe additive migration converting legacy agorot rows ×1000); calculations remain exact integer arithmetic.
+- **Ingredient breakdown (2027-01-01):** the form now accepts multiple raw-material ingredient rows (name, optional quantity/unit e.g. «1 غرام», line cost up to 5 decimals); their costs are summed automatically into «تكلفة المواد الخام التقديرية (شيكل)» and drive the percentage/color. Ingredients are saved per analysis in `pricing_analyses.ingredients_json` (safe additive migration; legacy rows default to `[]`) and shown in the saved table.
+- **Edit saved analyses (2027-01-01):** each saved scenario can be edited (product name, selling price, ingredient rows) via `update_pricing_analysis`; the UI loads the scenario into the form with «حفظ التعديلات» / «إلغاء التعديل». Permissions: owner/accountant update, read-only denied; still analysis-only with no accounting side effects. Full suite passes **143/143** and `npm run build:web` succeeds.
+- **Recipe costing upgrade (2027-01-01):** ingredient lines now store quantity (up to 3 decimals) + unit (غرام/كغ/مل/لتر/قطعة/وحدة), unit price (up to 5 decimals) + price unit, and the line cost is computed automatically with same-family unit conversion (e.g. 200 غرام × 5₪/كغ = 1₪). Added batch yield (`batch_yield`, per-piece cost), per-piece packaging cost (`packaging_cost_units`), target material percentage (`target_percentage_bp`, default 30%), and derived profit metrics (per piece/batch profit, profit margin, total cost %, suggested selling price to hit the target). All new columns are additive in `pricing_analyses` with safe migrations; percentage/color rules remain per-piece material cost ÷ selling price with the same exact 28%/35% boundaries. Full suite passes **145/145** and `npm run build:web` succeeds.
