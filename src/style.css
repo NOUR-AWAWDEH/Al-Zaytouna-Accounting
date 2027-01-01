@@ -4265,20 +4265,27 @@ input[type="radio"] {
 
 .pricing-row-actions {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   justify-content: center;
   gap: 6px;
   flex-wrap: nowrap;
+  width: 100%;
+  max-width: 96px;
+  margin: 0 auto;
 }
 
 .pricing-action-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
+  width: 100%;
   padding: 5px 9px;
   border-radius: 8px;
   font-size: 0.77rem;
   font-weight: 600;
+  white-space: nowrap;
   transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
 }
 

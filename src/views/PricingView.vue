@@ -117,7 +117,7 @@ const columns = computed(() => {
     { key: 'created_at', label: ar.pricingView.savedAt, type: 'date', width: '116px' },
   ];
   if (canWrite.value) {
-    base.push({ key: 'actions', label: ar.fields.actions, align: 'center', width: '180px' });
+    base.push({ key: 'actions', label: ar.fields.actions, align: 'center', width: '108px' });
   }
   return base;
 });
