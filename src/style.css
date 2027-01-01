@@ -4012,7 +4012,7 @@ input[type="radio"] {
 
 .pricing-saved-table .data-table thead th {
   position: static;
-  padding: 6px 12px 2px;
+  padding: 6px 9px 2px;
   background: transparent;
   border-bottom: none;
   color: var(--olive-700);
@@ -4021,7 +4021,7 @@ input[type="radio"] {
 }
 
 .pricing-saved-table .data-table tbody td {
-  padding: 12px;
+  padding: 10px 9px;
   background: #ffffff;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
@@ -4194,16 +4194,28 @@ input[type="radio"] {
 }
 
 .pricing-chip-strong {
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 5px;
+  padding: 3px 8px;
+  font-size: 0.78rem;
   font-weight: 800;
+  line-height: 1.45;
+  max-width: 100%;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 .pricing-chip-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
   border-radius: 50%;
   background: currentColor;
+}
+
+.pricing-saved-table .pricing-chip-strong {
+  padding: 2px 7px;
+  gap: 4px;
+  font-size: 0.77rem;
 }
 
 .pricing-profit-value {
@@ -4327,6 +4339,22 @@ input[type="radio"] {
 
   .pricing-summary-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pricing-saved-table .pricing-chip-strong {
+    padding: 2px 6px;
+    gap: 3px;
+    font-size: 0.74rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .pricing-saved-table .pricing-chip-dot {
+    display: none;
+  }
+
+  .pricing-saved-table .data-table tbody td {
+    padding: 9px 7px;
   }
 }
 

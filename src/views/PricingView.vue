@@ -110,7 +110,7 @@ const columns = computed(() => {
     { key: 'selling_price_agorots', label: ar.pricingView.sellingPriceShort, type: 'money', width: '92px' },
     { key: 'batch_yield', label: ar.pricingView.columnYield, align: 'center', width: '96px' },
     { key: 'material_cost_per_piece', label: ar.pricingView.columnMaterialPerPiece, align: 'center', width: '130px' },
-    { key: 'material_cost_percentage', label: ar.pricingView.percentageColumn, align: 'center', width: '112px' },
+    { key: 'material_cost_percentage', label: ar.pricingView.percentageColumn, align: 'center', width: '1%', minWidth: '68px' },
     { key: 'total_cost_per_piece', label: ar.pricingView.columnTotalCost, align: 'center', width: '120px' },
     { key: 'profit_per_piece', label: ar.pricingView.columnProfit, align: 'center', width: '112px' },
     { key: 'profit_margin_percentage', label: ar.pricingView.columnProfitMargin, align: 'center', width: '104px' },
