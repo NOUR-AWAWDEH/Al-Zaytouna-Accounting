@@ -229,3 +229,10 @@ Key constraints for the next agent:
 - Saved analyses are editable via `update_pricing_analysis` (product, price, ingredients) with form prefill and cancel; owner/accountant only, read-only denied.
 - Recipe costing upgrade: ingredients store quantity (3 decimals) + unit + unit price (5 decimals) + price unit, with same-family unit conversion (غرام/كغ/مل/لتر/قطعة/وحدة); added additive columns `batch_yield`, `packaging_cost_units`, `target_percentage_bp` (defaults 1 / 0 / 3000) and derived metrics (per-piece material/packaging/total cost, profit, margin, batch profit, suggested selling price). Primary percentage/color still uses per-piece material cost ÷ selling price with exact 28%/35% boundaries.
 - Tests: `tests/pricing.test.mjs` (11/11); full suite passes **145/145**; `npm run build:web` succeeds. Keep decisions synchronized with `projectTasks.md` and README.
+
+### Salaries Expense Category (Completed 2027-01-01)
+
+- Added expense category `salaries` («الرواتب والأجور») mapped to existing account **502 Wages** in `EXPENSE_CATEGORY_ACCOUNT` / `EXPENSE_CATEGORY_AR` and `ar.expenseCategories`; dropdown uses the i18n map automatically.
+- `expenses.category` CHECK includes `'salaries'`; `migrateExpensesCategorySalaries` in `connection.js` rebuilds legacy `expenses` tables transactionally preserving rows/index.
+- Cash salary posts Dr 502 / Cr 101; credit salary uses accrued expense 2011 and standard linked liability; reports/P&L unchanged (502 already included).
+- Tests: `tests/transactions.test.mjs` 11/11 (12 categories + legacy migration); full suite passes **146/146**; `npm run build:web` succeeds.

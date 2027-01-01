@@ -45,6 +45,7 @@ export function openDatabase(dbPath) {
   db.exec('CREATE INDEX IF NOT EXISTS idx_inventory_movements_wastage ON inventory_movements(wastage_entry_id)');
   migrateCashSessionsClosing(db);
   migratePricingAnalysisMaterialUnits(db);
+  migrateExpensesCategorySalaries(db);
 
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -221,6 +222,59 @@ function migratePricingAnalysisMaterialUnits(db) {
   }
   if (!cols.includes('target_percentage_bp')) {
     db.exec('ALTER TABLE pricing_analyses ADD COLUMN target_percentage_bp INTEGER NOT NULL DEFAULT 3000 CHECK (target_percentage_bp BETWEEN 1 AND 10000)');
+  }
+}
+
+/**
+ * Adds the 'salaries' expense category on databases created before it existed.
+ * SQLite CHECK constraints cannot be altered in place, so the expenses table is
+ * rebuilt with all existing rows preserved. No table references expenses.
+ */
+function migrateExpensesCategorySalaries(db) {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'expenses'").get();
+  if (!row?.sql || row.sql.includes("'salaries'")) return;
+  const cols = db.prepare('PRAGMA table_info(expenses)').all().map((c) => c.name);
+  const has = (name) => (cols.includes(name) ? name : null);
+  const selectFor = (name, fallback) => has(name) ?? fallback;
+  db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    db.exec(`CREATE TABLE expenses_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      expense_date TEXT NOT NULL,
+      category TEXT NOT NULL CHECK (category IN (
+        'electricity', 'firewood', 'water', 'cleaning', 'maintenance',
+        'transportation', 'marketing', 'rent', 'gas', 'packaging', 'salaries', 'other'
+      )),
+      amount INTEGER NOT NULL CHECK (amount > 0),
+      payment_method TEXT NOT NULL CHECK (payment_method IN ('cash', 'credit')),
+      description TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      is_voided INTEGER NOT NULL DEFAULT 0 CHECK (is_voided IN (0, 1)),
+      void_reason TEXT,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    )`);
+    db.exec(`INSERT INTO expenses_new
+      (id, expense_date, category, amount, payment_method, description, notes,
+       is_voided, void_reason, created_at, updated_at)
+      SELECT ${selectFor('id', 'NULL')}, ${selectFor('expense_date', "''")},
+        ${selectFor('category', "'other'")}, ${selectFor('amount', '0')},
+        ${selectFor('payment_method', "'cash'")}, ${selectFor('description', "''")},
+        ${selectFor('notes', "''")}, ${selectFor('is_voided', '0')},
+        ${selectFor('void_reason', 'NULL')},
+        ${selectFor('created_at', "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")},
+        ${selectFor('updated_at', "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")}
+      FROM expenses`);
+    db.exec('DROP TABLE expenses');
+    db.exec('ALTER TABLE expenses_new RENAME TO expenses');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date, is_voided)');
+    db.exec('COMMIT');
+  } catch (error) {
+    try { db.exec('ROLLBACK'); } catch { /* ignore */ }
+    throw error;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
   }
 }
 

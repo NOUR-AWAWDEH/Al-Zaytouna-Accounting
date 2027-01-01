@@ -167,6 +167,7 @@ export const ar = {
 
   // Exact keys expected by src-core EXPENSE_CATEGORY_ACCOUNT.
   expenseCategories: {
+    salaries: 'الرواتب والأجور',
     electricity: 'الكهرباء',
     firewood: 'الحطب',
     water: 'المياه',

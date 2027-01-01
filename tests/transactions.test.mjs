@@ -1,17 +1,17 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  makeSys, throwsCode, creditBalance, activeJournalEntries, assertSingleJournal, assertIntegrity,
+  makeSys, makeTempContext, throwsCode, creditBalance, activeJournalEntries, assertSingleJournal, assertIntegrity,
 } from './helpers.mjs';
 
 describe('6. Expenses', () => {
   const CATEGORIES = [
     ['electricity', '503'], ['firewood', '504'], ['water', '505'], ['cleaning', '508'],
     ['maintenance', '507'], ['transportation', '509'], ['marketing', '510'], ['rent', '511'],
-    ['gas', '512'], ['packaging', '506'], ['other', '513'],
+    ['gas', '512'], ['packaging', '506'], ['salaries', '502'], ['other', '513'],
   ];
 
-  it('maps all 11 categories to their accounts and cash expenses decrease cash', (t) => {
+  it('maps all 12 categories to their accounts and cash expenses decrease cash', (t) => {
     const sys = makeSys(t);
     let expectedTotal = 0;
     CATEGORIES.forEach(([category, code], i) => {
@@ -23,12 +23,61 @@ describe('6. Expenses', () => {
     });
 
     assert.equal(sys.getCashBalance(), -expectedTotal);
-    assert.equal(expectedTotal, 66000);
+    assert.equal(expectedTotal, 78000);
     assert.deepEqual(sys.expensesSummary(), {
-      count: 11, total: 66000, cash_total: 66000, credit_total: 0,
+      count: 12, total: 78000, cash_total: 78000, credit_total: 0,
     });
     throwsCode(() => sys.createExpense({ date: '2027-01-06', category: 'invalid_cat', amount: 1000 }), 'INVALID_CATEGORY');
     assertIntegrity(sys);
+  });
+
+  it('migrates legacy expense CHECK constraints to allow salaries and maps salaries to 502 wages', (t) => {
+    const ctx = makeTempContext(t);
+    const sys = ctx.open('legacy-expenses.sqlite');
+    const oldExpense = sys.createExpense({
+      date: '2027-01-06', category: 'electricity', amount: 5000, payment_method: 'cash', description: 'كهرباء قديمة',
+    });
+    const oldRow = sys.rawDb.prepare('SELECT * FROM expenses WHERE id = ?').get(oldExpense.id);
+    const oldCols = Object.keys(oldRow);
+    // Recreate the legacy expenses table with the old CHECK list (without salaries).
+    sys.rawDb.exec('DROP TABLE expenses');
+    sys.rawDb.exec(`CREATE TABLE expenses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      expense_date TEXT NOT NULL,
+      category TEXT NOT NULL CHECK (category IN (
+        'electricity', 'firewood', 'water', 'cleaning', 'maintenance',
+        'transportation', 'marketing', 'rent', 'gas', 'packaging', 'other'
+      )),
+      amount INTEGER NOT NULL CHECK (amount > 0),
+      payment_method TEXT NOT NULL CHECK (payment_method IN ('cash', 'credit')),
+      description TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      is_voided INTEGER NOT NULL DEFAULT 0 CHECK (is_voided IN (0, 1)),
+      void_reason TEXT,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    )`);
+    sys.rawDb.prepare(`INSERT INTO expenses (${oldCols.join(', ')})
+      VALUES (${oldCols.map(() => '?').join(', ')})`).run(...oldCols.map((c) => oldRow[c]));
+    sys.close();
+
+    const reopened = ctx.open('legacy-expenses.sqlite');
+    // Existing legacy data preserved.
+    const preserved = reopened.listExpenses({});
+    assert.equal(preserved.length, 1);
+    assert.equal(preserved[0].category, 'electricity');
+    assert.equal(preserved[0].amount, 5000);
+
+    // New salaries category now allowed and posted to 502 Wages.
+    const salary = reopened.createExpense({
+      date: '2027-01-07', category: 'salaries', amount: 20000, payment_method: 'cash', description: 'راتب عامل',
+    });
+    assertSingleJournal(reopened, 'expense', salary.id, [
+      { accountCode: '502', debit: 20000 }, { accountCode: '101', credit: 20000 },
+    ]);
+    assert.equal(reopened.getRawBalance('502'), 20000);
+    assert.equal(reopened.getCashBalance(), -25000);
+    assertIntegrity(reopened);
   });
 
   it('credit expense leaves cash unchanged and creates an accrued liability; void reverses everything', (t) => {

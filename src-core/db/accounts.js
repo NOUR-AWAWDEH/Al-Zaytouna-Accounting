@@ -101,6 +101,7 @@ export const WASTAGE_CATEGORY_AR = Object.freeze({
 });
 
 export const EXPENSE_CATEGORY_ACCOUNT = Object.freeze({
+  salaries: CODE.WAGES,
   electricity: CODE.ELECTRICITY,
   firewood: CODE.WOOD_FUEL,
   water: CODE.WATER,
@@ -115,6 +116,7 @@ export const EXPENSE_CATEGORY_ACCOUNT = Object.freeze({
 });
 
 export const EXPENSE_CATEGORY_AR = Object.freeze({
+  salaries: 'الرواتب والأجور',
   electricity: 'الكهرباء',
   firewood: 'الحطب',
   water: 'المياه',

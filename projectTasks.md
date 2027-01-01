@@ -1663,3 +1663,22 @@ Upgrade the standalone **«تحليل التسعير»** tool from a manual mate
 - Invalid yield/packaging/target/ingredient inputs return Arabic errors and leave data unchanged.
 - No accounting side effects; role permissions unchanged.
 - `tests/pricing.test.mjs` passes **11/11**; full `npm test` passes **145/145**; `npm run build:web` succeeds.
+
+---
+
+# Completed Update: Salaries Expense Category (Completed 2027-01-01)
+
+## Goal
+
+Expose employee salaries/wages as a first-class expense category in Expenses and reports, mapped to the existing chart-of-accounts **502 – الأجور (Wages)**, without changing accounting rules or existing data.
+
+## Implemented
+
+- Added expense category `salaries` with Arabic label **«الرواتب والأجور»**:
+  - `src-core/db/accounts.js`: `EXPENSE_CATEGORY_ACCOUNT.salaries = 502` (`CODE.WAGES`) and `EXPENSE_CATEGORY_AR.salaries = 'الرواتب والأجور'`.
+  - `src/i18n/ar.js`: added `expenseCategories.salaries`; the Expenses dropdown and rows use this map automatically.
+  - `src-core/db/schema.sql`: `expenses.category` CHECK includes `'salaries'`.
+- Safe migration `migrateExpensesCategorySalaries` in `src-core/db/connection.js`: SQLite cannot alter CHECK constraints in place, so the `expenses` table is rebuilt transactionally with all rows preserved and the `idx_expenses_date` index recreated. Existing databases are upgraded on open.
+- Accounting behavior unchanged: cash salary expense posts **Dr 502 / Cr 101**; credit salary expense posts **Dr 502 / Cr accrued expense (2011)** and creates the standard accrued-expense liability; void/edit behave as before. 502 already appears in operating expenses, P&L, annual expense analysis and reports (Arabic category label included).
+- Updated `scripts/seed-demo-data.mjs` demo category list and `tests/transactions.test.mjs` (all 12 categories + legacy CHECK migration test).
+- Verification: `tests/transactions.test.mjs` passes 11/11; full `npm test` passes **146/146**; `npm run build:web` succeeds.

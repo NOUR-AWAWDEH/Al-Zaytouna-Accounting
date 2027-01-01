@@ -45,6 +45,7 @@ const ITEMS = [
   { name: 'علب تغليف', unit: 350 },
 ];
 const EXPENSES = [
+  { category: 'salaries', label: 'الرواتب والأجور' },
   { category: 'electricity', label: 'الكهرباء' },
   { category: 'firewood', label: 'الحطب' },
   { category: 'water', label: 'المياه' },
@@ -137,7 +138,7 @@ for (let month = 1; month <= 12; month += 1) {
     }
   });
 
-  // Operating expenses (3/month rotating over all 11 categories).
+  // Operating expenses (3/month rotating over all 12 categories).
   [6, 13, 22].forEach((day, idx) => {
     const exp = EXPENSES[(month * 3 + idx) % EXPENSES.length];
     sys.createExpense({

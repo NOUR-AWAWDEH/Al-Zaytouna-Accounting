@@ -181,7 +181,7 @@ CREATE TABLE IF NOT EXISTS expenses (
   expense_date TEXT NOT NULL,
   category TEXT NOT NULL CHECK (category IN (
     'electricity', 'firewood', 'water', 'cleaning', 'maintenance',
-    'transportation', 'marketing', 'rent', 'gas', 'packaging', 'other'
+    'transportation', 'marketing', 'rent', 'gas', 'packaging', 'salaries', 'other'
   )),
   amount INTEGER NOT NULL CHECK (amount > 0),
   payment_method TEXT NOT NULL CHECK (payment_method IN ('cash', 'credit')),
