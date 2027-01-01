@@ -1682,3 +1682,84 @@ Expose employee salaries/wages as a first-class expense category in Expenses and
 - Accounting behavior unchanged: cash salary expense posts **Dr 502 / Cr 101**; credit salary expense posts **Dr 502 / Cr accrued expense (2011)** and creates the standard accrued-expense liability; void/edit behave as before. 502 already appears in operating expenses, P&L, annual expense analysis and reports (Arabic category label included).
 - Updated `scripts/seed-demo-data.mjs` demo category list and `tests/transactions.test.mjs` (all 12 categories + legacy CHECK migration test).
 - Verification: `tests/transactions.test.mjs` passes 11/11; full `npm test` passes **146/146**; `npm run build:web` succeeds.
+
+---
+
+# Completed Feature: Fixed Assets & Owner Capital — «الأصول ورأس المال» (Completed 2027-01-01)
+
+## Goal
+
+Give the owner a way to record (a) new fixed assets such as ovens, refrigerators, and mixers, and (b) owner capital contributions, without distorting inventory or profit. Before this feature there was **no way to record an asset**: account **105 – المعدات** existed in the chart of accounts, Financial Position, trial balance, and the annual cash-flow investing classification, but no service or screen ever posted to it — Purchases always posted to Inventory (104) and Expenses always to expense accounts, so equipment was either inflating inventory or expiring as an instant expense. Cash capital did exist (`funding_type = owner_capital`, Dr 101 / Cr 301) but was buried inside «التمويل والدعم» mixed with loans and support.
+
+## Implemented direction
+
+- **One new Arabic RTL page «الأصول ورأس المال»** with two tabs, reusing the existing components, engines, and accounts (105, 101, 201, 301). No new accounts are added.
+- **Tab 1 — الأصول الثابتة:** an asset register with Arabic form (date, asset name, supplier/contributor, cost, notes) and three acquisition types:
+  - `cash_purchase` شراء نقداً من الصندوق → **Dr 105 / Cr 101**
+  - `credit_purchase` شراء بالآجل → **Dr 105 / Cr 201** + one linked supplier liability (reusing `liability-link.js`)
+  - `owner_contribution` مساهمة عينية من المالك → **Dr 105 / Cr 301** (equipment the owner already owns; no cash movement, never profit or sales)
+- **Tab 2 — رأس المال:** a dedicated cash-contribution form delegating to the existing funding engine unchanged (`create_funding` with `owner_capital`, repayable 0 → Dr 101 / Cr 301), with its own register. Opening capital is recorded the same way, dated the accounting start date. Cards show cash contributions, in-kind contributions (from the asset register summary), and the 301 ledger balance as the authoritative total.
+- **No depreciation, no asset disposal, and no full opening balance sheet in this version** (approved scope): assets stay at purchase cost in Financial Position (105) until a separately approved depreciation/disposal task. Pre-existing equipment can be recorded with date = accounting start date.
+
+## Database and core service (implemented)
+
+- New additive table `fixed_assets` in `src-core/db/schema.sql` (`CREATE TABLE IF NOT EXISTS` + date index; legacy databases upgrade safely on open, verified by migration test): `asset_date`, `asset_name`, `supplier`, `cost` (integer agorots > 0), `acquisition_type` CHECK (`cash_purchase`/`credit_purchase`/`owner_contribution`), `notes`, void fields, timestamps.
+- New service `src-core/services/assets.js` mirroring purchases/funding: `createAsset`, `listAssets`, `updateAsset`, `voidAsset`, `assetsSummary` (count/total/cash/credit/contribution). All writes transactional; Arabic validation (`INVALID_ASSET_NAME`, `INVALID_ACQUISITION_TYPE`, amount/date errors); `assertDateEditable` enforces the closed daily-cash period and fiscal-year lock. Editing voids the old journal/linked liability and reposts inside one transaction (exactly one active journal remains). The register total always ties to the 105 ledger balance.
+- Commands in `src-core/index.js` (`COMMAND_MAP` + API methods): `list_assets`, `create_asset`, `update_asset`, `void_asset`, `assets_summary`, with reference type `asset`.
+- Permissions in `src-core/auth/permissions.js`: owner and accountant create/edit/void; **read-only can view the asset register only** (`list_assets`/`assets_summary` in the read-only set). The capital tab is hidden for read-only users because funding records require the accountant/owner role (unchanged `list_funding` permission); anonymous dispatch is rejected as before.
+
+## Reporting integration (no report changes needed)
+
+- Account 105 already flows into Financial Position and the trial balance; the annual cash-flow statement already classifies a 101 counterpart of 105 as investing outflows (`investing_assets`), verified by test. In-kind contributions have no 101 line and correctly stay out of cash flow; credit purchases are non-cash and also correctly excluded. The statement of changes in equity already picks up 301 movements from both cash and in-kind contributions.
+
+## UI (implemented)
+
+- `src/views/AssetsCapitalView.vue`: tabs «الأصول الثابتة» / «رأس المال», stat cards, entry forms with per-type Arabic accounting hints, register tables with totals and date filters (assets), edit-in-form, void-with-reason via `ReasonModal`, and a read-only notice (form hidden, actions removed) for read-only users. All strings in `src/i18n/ar.js` (`assetsCapital` section, `acquisitionTypes`/`acquisitionHints`, `referenceTypes.asset`, new nav entry **«الأصول ورأس المال»** placed after «الالتزامات والديون» so existing hard-coded nav indices are unchanged), new `assets` icon in `src/components/Icon.vue`, wiring in `src/App.vue` (`VIEW_COMPONENTS` + owner/accountant/read-only module lists) and `src/components/Sidebar.vue`, plus `liabilitySources.asset` label.
+
+## Acceptance tests (verified)
+
+- `tests/assets-capital.test.mjs` passes **12/12**: safe legacy migration; cash purchase Dr 105/Cr 101 with inventory (104), inventory items, and COGS untouched and register tied to 105; credit purchase Dr 105/Cr 201 with exactly one linked supplier liability that pays down normally and cash unchanged; in-kind contribution Dr 105/Cr 301 with no cash/liability effect (301 = cash + in-kind); edit credit→cash and back keeps one active journal, voids the old liability, and creates the new one once; void restores all balances (double-void rejected `NOT_FOUND`); invalid name/amount/type/date rejected with Arabic errors and nothing written; closed cash period rejected `PERIOD_CLOSED`; annual cash flow classifies the cash purchase as investing, excludes in-kind/credit, and reconciles (`ledger_difference = 0`); cash capital through funding still posts Dr 101/Cr 301 including an opening contribution dated the start date; permission matrix (read-only views register, denied writes and funding access, accountant writes, owner voids, anonymous `AUTH_REQUIRED`); command dispatch.
+- Full suite: `npm test` passes **158/158**; `npm run build:web` succeeds. The Windows PC build was not re-run for this change.
+
+## Files
+
+- Created: `src-core/services/assets.js`, `src/views/AssetsCapitalView.vue`, `tests/assets-capital.test.mjs`.
+- Modified additively: `src-core/db/schema.sql` (`fixed_assets` table), `src-core/index.js` (asset service import, API methods, five commands), `src-core/auth/permissions.js` (asset commands only), `src/i18n/ar.js`, `src/components/Icon.vue`, `src/components/Sidebar.vue`, `src/App.vue`, `README.md`, `projectTasks.md` (this section).
+- Not touched: `src-core/db/connection.js`, `src-core/accounting/journal.js`, `src-core/db/accounts.js`, purchases/expenses/funding/withdrawals/liabilities/cash/fiscal-years/reports services and their journals, and the Rust/Tauri layer.
+
+---
+
+# Completed Update: Organized Sidebar Navigation — Grouped Sections & Accordion Dropdown Menus (Completed 2027-01-01)
+
+## Goal
+
+Make the sidebar navigation more meaningful and organized. It was a single flat list of 16 pages in one column, which was hard to scan. The pages are now grouped by the owner's workflow into Arabic section headings, and those headings are collapsible accordion dropdown menus, so the sidebar stays compact while every page remains one click away. The interface remains fully Arabic RTL; no routes, permissions, or accounting behavior change.
+
+## Implemented groups (workflow order)
+
+| Group key | Arabic heading | Pages |
+|---|---|---|
+| `main` | الرئيسية | لوحة التحكم |
+| `daily` | العمليات اليومية | المبيعات، المشتريات، الهالك والفاقد، المصروفات |
+| `finance` | التمويل والديون والأصول | التمويل والدعم، السحوبات، الالتزامات والديون، الأصول ورأس المال |
+| `closing` | النقدية والإقفالات | إدارة النقدية، السنوات المالية |
+| `reports` | التقارير والحسابات | التقارير، تحليل التسعير، دليل الحسابات |
+| `system` | النظام | الإعدادات، إدارة المستخدمين |
+
+## Implementation (frontend only)
+
+- `src/i18n/ar.js`: added the ordered `navGroups` list (key + Arabic label) and a `group` field on each `nav` item. The `nav` array order is **unchanged** (several views rely on hard-coded `ar.nav[n]` indices for their titles), so grouping is purely presentational metadata. Also fixed the «إدارة المستخدمين» icon, which previously reused the settings gear.
+- `src/components/Sidebar.vue`: renders each visible group as an accordion dropdown. The heading is a real `<button class="nav-section-toggle">` with `aria-expanded`/`aria-controls`; clicking toggles it and only one section stays open at a time. A watcher on the active page always opens the section containing it (including first load/hash deep links), and a small active dot on the heading marks the current page's section while it is collapsed. Role filtering is unchanged — sections with no visible page for the role (e.g. most groups for read-only users) are omitted entirely.
+- `src/components/Icon.vue`: added the `chevronDown` icon (rotates 180° when its section is open) and a distinct `users` icon for «إدارة المستخدمين».
+- `src/style.css`: `nav-section-toggle` / `nav-chevron` / `nav-active-dot` / `nav-sublist` (short expand animation) / `nav-subitem` (pages indented under their heading) styles, matching the existing sidebar palette and focus outlines.
+- Not touched: `src/App.vue` routing/hash handling, `src/stores/app.js`, role module lists, all views, `src-core`, the database schema, and the Rust/Tauri layer. No backend commands were added or changed.
+
+## Acceptance tests (verified)
+
+- Grouping check: every one of the 16 nav keys appears in exactly one group, and flattening the groups reproduces the original `ar.nav` order exactly (so `ar.nav[n]` titles in Sales/Purchases/Expenses/Funding/Withdrawals/Liabilities views are unaffected).
+- Accordion behavior verified in the running Vite preview: headings expand/collapse, the active page's section auto-opens on navigation and refresh, and other sections close.
+- Full suite: `npm test` passes **158/158**; `npm run build:web` succeeds.
+
+## Files
+
+- Modified: `src/i18n/ar.js` (`navGroups` + per-item `group`, users icon name), `src/components/Sidebar.vue` (grouped accordion rendering + open-section state), `src/components/Icon.vue` (`chevronDown`, `users`), `src/style.css` (dropdown styles), `projectTasks.md` (this section), `README.md` (matching section).

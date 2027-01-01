@@ -27,6 +27,7 @@ const READ_ONLY = new Set([
   'get_report_list', 'get_report', 'get_all_reports',
   'get_annual_report_list', 'get_annual_report', 'get_annual_package',
   'list_pricing_analyses',
+  'list_assets', 'assets_summary',
 ]);
 
 const ACCOUNTANT_READ = new Set([
@@ -44,6 +45,7 @@ const ACCOUNTANT_WRITE = new Set([
   'create_wastage_entry', 'void_wastage_entry',
   'create_expense', 'update_expense', 'void_expense',
   'create_funding', 'update_funding', 'void_funding',
+  'create_asset', 'update_asset', 'void_asset',
   'create_withdrawal', 'update_withdrawal', 'void_withdrawal', 'settle_withdrawal',
   'create_liability', 'update_liability', 'void_liability', 'record_liability_payment', 'void_liability_payment',
   'close_cash_session',

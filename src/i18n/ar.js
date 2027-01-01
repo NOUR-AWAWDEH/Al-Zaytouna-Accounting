@@ -10,23 +10,36 @@ export const ar = {
     locale: 'ar',
   },
 
-  // Exact order required by the specification.
+  // Sidebar sections, in workflow order: overview, daily recording, money and
+  // obligations, closings, reporting, then system administration. Items below
+  // stay in their historic array order (several views use ar.nav[n] by index);
+  // the `group` field only decides which heading the sidebar renders them under.
+  navGroups: [
+    { key: 'main', label: 'الرئيسية' },
+    { key: 'daily', label: 'العمليات اليومية' },
+    { key: 'finance', label: 'التمويل والديون والأصول' },
+    { key: 'closing', label: 'النقدية والإقفالات' },
+    { key: 'reports', label: 'التقارير والحسابات' },
+    { key: 'system', label: 'النظام' },
+  ],
+
   nav: [
-    { key: 'dashboard', label: 'لوحة التحكم', icon: 'dashboard' },
-    { key: 'sales', label: 'المبيعات', icon: 'sales' },
-    { key: 'purchases', label: 'المشتريات', icon: 'purchases' },
-    { key: 'wastage', label: 'الهالك والفاقد', icon: 'wastage' },
-    { key: 'expenses', label: 'المصروفات', icon: 'expenses' },
-    { key: 'funding', label: 'التمويل والدعم', icon: 'funding' },
-    { key: 'withdrawals', label: 'السحوبات', icon: 'withdrawals' },
-    { key: 'liabilities', label: 'الالتزامات والديون', icon: 'liabilities' },
-    { key: 'cash', label: 'إدارة النقدية', icon: 'cash' },
-    { key: 'fiscalYears', label: 'السنوات المالية', icon: 'calendar' },
-    { key: 'reports', label: 'التقارير', icon: 'reports' },
-    { key: 'pricing', label: 'تحليل التسعير', icon: 'pricing' },
-    { key: 'accounts', label: 'دليل الحسابات', icon: 'accounts' },
-    { key: 'settings', label: 'الإعدادات', icon: 'settings' },
-    { key: 'users', label: 'إدارة المستخدمين', icon: 'settings' },
+    { key: 'dashboard', label: 'لوحة التحكم', icon: 'dashboard', group: 'main' },
+    { key: 'sales', label: 'المبيعات', icon: 'sales', group: 'daily' },
+    { key: 'purchases', label: 'المشتريات', icon: 'purchases', group: 'daily' },
+    { key: 'wastage', label: 'الهالك والفاقد', icon: 'wastage', group: 'daily' },
+    { key: 'expenses', label: 'المصروفات', icon: 'expenses', group: 'daily' },
+    { key: 'funding', label: 'التمويل والدعم', icon: 'funding', group: 'finance' },
+    { key: 'withdrawals', label: 'السحوبات', icon: 'withdrawals', group: 'finance' },
+    { key: 'liabilities', label: 'الالتزامات والديون', icon: 'liabilities', group: 'finance' },
+    { key: 'assetsCapital', label: 'الأصول ورأس المال', icon: 'assets', group: 'finance' },
+    { key: 'cash', label: 'إدارة النقدية', icon: 'cash', group: 'closing' },
+    { key: 'fiscalYears', label: 'السنوات المالية', icon: 'calendar', group: 'closing' },
+    { key: 'reports', label: 'التقارير', icon: 'reports', group: 'reports' },
+    { key: 'pricing', label: 'تحليل التسعير', icon: 'pricing', group: 'reports' },
+    { key: 'accounts', label: 'دليل الحسابات', icon: 'accounts', group: 'reports' },
+    { key: 'settings', label: 'الإعدادات', icon: 'settings', group: 'system' },
+    { key: 'users', label: 'إدارة المستخدمين', icon: 'users', group: 'system' },
   ],
 
   buttons: {
@@ -70,6 +83,8 @@ export const ar = {
     newWastage: 'تسجيل هالك جديد',
     newExpense: 'تسجيل مصروف جديد',
     newFunding: 'تسجيل تمويل جديد',
+    newAsset: 'تسجيل أصل جديد',
+    newCapital: 'تسجيل مساهمة رأس مال جديدة',
     newWithdrawal: 'تسجيل سحب جديد',
     newLiability: 'تسجيل التزام جديد',
   },
@@ -141,6 +156,9 @@ export const ar = {
     status: 'الحالة',
     actions: 'إجراءات',
     source: 'المصدر',
+    assetName: 'اسم الأصل',
+    acquisitionType: 'طريقة اقتناء الأصل',
+    supplierOrContributor: 'المورد / المساهم',
     count: 'عدد العمليات',
     allPaymentMethods: 'كل طرق الدفع',
     unitName: 'الوحدة (كغ، قطعة…)',
@@ -198,6 +216,19 @@ export const ar = {
     other_support: 'دعم أو منحة غير قابلة للرد: لا تُصنّف كقرض ولا كمبيعات.',
   },
 
+  // Exact keys expected by src-core assets service.
+  acquisitionTypes: {
+    cash_purchase: 'شراء نقداً من الصندوق',
+    credit_purchase: 'شراء بالآجل (على حساب المحل)',
+    owner_contribution: 'مساهمة عينية من المالك',
+  },
+
+  acquisitionHints: {
+    cash_purchase: 'يُسجّل الأصل ضمن المعدات (حساب 105) ويُخصم المبلغ من الصندوق؛ لا يُحتسب مصروفاً ولا يمر بالمخزون.',
+    credit_purchase: 'يُسجّل الأصل ضمن المعدات (حساب 105) ويُنشأ دين للمورد تلقائياً ضمن الالتزامات؛ لا يُخصم من الصندوق عند الشراء.',
+    owner_contribution: 'أصل يدخله المالك من ممتلكاته الخاصة: يزيد المعدات (105) ورأس المال (301) معاً دون أي حركة نقدية ودون أن يُعتبر ربحاً أو مبيعات.',
+  },
+
   withdrawalTypes: {
     owner_personal: 'سحب شخصي للمالك',
     family: 'سحب عائلي',
@@ -226,6 +257,7 @@ export const ar = {
     purchase: 'مشتريات بالآجل',
     expense: 'مصروف بالآجل',
     funding: 'تمويل قابل للرد',
+    asset: 'شراء أصل بالآجل',
   },
 
   accountTypes: {
@@ -248,6 +280,7 @@ export const ar = {
     cash_session: 'تسوية نقدية',
     cogs_consumption: 'استهلاك المخزون (تكلفة البضاعة المباعة)',
     wastage: 'الهالك والفاقد',
+    asset: 'أصول ثابتة',
     year_end_close: 'إقفال السنة المالية',
   },
 
@@ -540,6 +573,12 @@ export const ar = {
     fundingSaved: 'تم حفظ عملية التمويل / الدعم بنجاح',
     fundingUpdated: 'تم تعديل عملية التمويل بنجاح',
     fundingVoided: 'تم إلغاء عملية التمويل وعكس أثرها',
+    assetSaved: 'تم حفظ الأصل وتسجيله ضمن المعدات بنجاح',
+    assetUpdated: 'تم تعديل الأصل بنجاح',
+    assetVoided: 'تم إلغاء عملية الأصل وعكس أثرها',
+    capitalSaved: 'تم حفظ مساهمة رأس المال بنجاح',
+    capitalUpdated: 'تم تعديل مساهمة رأس المال بنجاح',
+    capitalVoided: 'تم إلغاء مساهمة رأس المال وعكس أثرها',
     withdrawalSaved: 'تم حفظ عملية السحب بنجاح',
     withdrawalUpdated: 'تم تعديل عملية السحب بنجاح',
     withdrawalVoided: 'تم إلغاء عملية السحب وعكس قيدها',
@@ -907,6 +946,32 @@ export const ar = {
     columnProfit: 'ربح القطعة',
     columnProfitMargin: 'هامش الربح',
     sellingPriceShort: 'سعر البيع',
+  },
+
+  assetsCapital: {
+    title: 'الأصول ورأس المال',
+    subtitle: 'تسجيل المعدات والأصول الثابتة ومساهمات رأس مال المالك بحسب طبيعتها المحاسبية الصحيحة',
+    tabAssets: 'الأصول الثابتة',
+    tabCapital: 'رأس المال',
+    assetsFormTitle: 'تسجيل أصل ثابت جديد',
+    assetsEditTitle: 'تعديل أصل ثابت',
+    assetsRegisterTitle: 'سجل الأصول الثابتة',
+    capitalFormTitle: 'تسجيل مساهمة رأس مال نقدية جديدة',
+    capitalEditTitle: 'تعديل مساهمة رأس مال',
+    capitalRegisterTitle: 'سجل مساهمات رأس المال النقدية',
+    totalAssets: 'إجمالي قيمة الأصول (المعدات 105)',
+    cashPurchases: 'مشتريات نقدية',
+    creditPurchases: 'مشتريات بالآجل',
+    inKindContributions: 'مساهمات عينية من المالك',
+    cashCapital: 'مساهمات نقدية في رأس المال',
+    totalCapital: 'إجمالي رأس المال (301)',
+    capitalHint: 'مساهمة نقدية من المالك غير قابلة للرد: تزيد الصندوق وتُسجّل ضمن حقوق الملكية (رأس مال المالك 301)، ولا تُعتبر قرضاً ولا إيراداً. لمساهمة عينية (معدات يملكها المالك) استخدم تبويب الأصول الثابتة ونوع الاقتناء «مساهمة عينية».',
+    assetsHint: 'تُسجّل الأصول ضمن المعدات (حساب 105) وتبقى بقيمتها الشرائية في المركز المالي؛ لا تُحتسب مصروفاً تشغيلياً ولا تمر عبر المخزون. لا يوجد إهلاك في هذه النسخة.',
+    voidAssetTitle: 'تأكيد إلغاء عملية الأصل',
+    voidCapitalTitle: 'تأكيد إلغاء مساهمة رأس المال',
+    readOnlyNote: 'وضع العرض فقط: لا يمكن إضافة أو تعديل أو إلغاء الأصول ومساهمات رأس المال.',
+    emptyAssets: 'لا توجد أصول مسجلة ضمن الفترة المحددة',
+    emptyCapital: 'لا توجد مساهمات رأس مال نقدية مسجلة بعد',
   },
 };
 

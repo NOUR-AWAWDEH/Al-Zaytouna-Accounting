@@ -14,6 +14,7 @@ import * as fiscalYears from './services/fiscal-years.js';
 import * as reports from './services/reports.js';
 import * as annualReports from './services/annual-reports.js';
 import * as pricing from './services/pricing.js';
+import * as assets from './services/assets.js';
 import * as dashboard from './services/dashboard.js';
 import * as settings from './services/settings.js';
 import * as backup from './services/backup.js';
@@ -85,6 +86,13 @@ export function createSystem(dbPath) {
     updateFunding: (id, data) => funding.updateFunding(db, id, data),
     voidFunding: (id, reason) => funding.voidFunding(db, id, reason),
     fundingSummary: (filters) => funding.fundingSummary(db, filters),
+
+    // Fixed assets (account 105 register)
+    listAssets: (filters) => assets.listAssets(db, filters),
+    createAsset: (data) => assets.createAsset(db, data),
+    updateAsset: (id, data) => assets.updateAsset(db, id, data),
+    voidAsset: (id, reason) => assets.voidAsset(db, id, reason),
+    assetsSummary: (filters) => assets.assetsSummary(db, filters),
 
     // Withdrawals
     listWithdrawals: (filters) => withdrawals.listWithdrawals(db, filters),
@@ -224,6 +232,12 @@ const COMMAND_MAP = Object.freeze({
   create_funding: (sys, p) => sys.createFunding(p),
   update_funding: (sys, p) => sys.updateFunding(p.id, p),
   void_funding: (sys, p) => sys.voidFunding(p.id, p.reason),
+
+  list_assets: (sys, p) => sys.listAssets(p),
+  create_asset: (sys, p) => sys.createAsset(p),
+  update_asset: (sys, p) => sys.updateAsset(p.id, p),
+  void_asset: (sys, p) => sys.voidAsset(p.id, p.reason),
+  assets_summary: (sys, p) => sys.assetsSummary(p),
 
   list_withdrawals: (sys, p) => sys.listWithdrawals(p),
   create_withdrawal: (sys, p) => sys.createWithdrawal(p),

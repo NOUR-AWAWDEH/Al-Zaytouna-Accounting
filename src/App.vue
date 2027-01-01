@@ -16,6 +16,7 @@ import ExpensesView from './views/ExpensesView.vue';
 import FundingView from './views/FundingView.vue';
 import WithdrawalsView from './views/WithdrawalsView.vue';
 import LiabilitiesView from './views/LiabilitiesView.vue';
+import AssetsCapitalView from './views/AssetsCapitalView.vue';
 import CashView from './views/CashView.vue';
 import FiscalYearsView from './views/FiscalYearsView.vue';
 import ReportsView from './views/ReportsView.vue';
@@ -36,6 +37,7 @@ const VIEW_COMPONENTS = {
   funding: FundingView,
   withdrawals: WithdrawalsView,
   liabilities: LiabilitiesView,
+  assetsCapital: AssetsCapitalView,
   cash: CashView,
   fiscalYears: FiscalYearsView,
   reports: ReportsView,
@@ -55,9 +57,9 @@ const visibleModules = computed(() => {
   if (!authState.user) return [];
   if (authState.user.role === 'owner') return ar.nav.map((item) => item.key);
   if (authState.user.role === 'accountant') {
-    return ['dashboard', 'sales', 'purchases', 'wastage', 'expenses', 'funding', 'withdrawals', 'liabilities', 'cash', 'fiscalYears', 'reports', 'pricing', 'accounts'];
+    return ['dashboard', 'sales', 'purchases', 'wastage', 'expenses', 'funding', 'withdrawals', 'liabilities', 'assetsCapital', 'cash', 'fiscalYears', 'reports', 'pricing', 'accounts'];
   }
-  return ['dashboard', 'fiscalYears', 'reports', 'pricing', 'accounts'];
+  return ['dashboard', 'fiscalYears', 'reports', 'pricing', 'accounts', 'assetsCapital'];
 });
 const currentModule = computed(() => visibleModules.value.includes(appState.activeModule) ? appState.activeModule : 'dashboard');
 const currentView = computed(() => VIEW_COMPONENTS[currentModule.value] || DashboardView);

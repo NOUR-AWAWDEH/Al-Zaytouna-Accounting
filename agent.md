@@ -236,3 +236,12 @@ Key constraints for the next agent:
 - `expenses.category` CHECK includes `'salaries'`; `migrateExpensesCategorySalaries` in `connection.js` rebuilds legacy `expenses` tables transactionally preserving rows/index.
 - Cash salary posts Dr 502 / Cr 101; credit salary uses accrued expense 2011 and standard linked liability; reports/P&L unchanged (502 already included).
 - Tests: `tests/transactions.test.mjs` 11/11 (12 categories + legacy migration); full suite passes **146/146**; `npm run build:web` succeeds.
+
+### Fixed Assets & Owner Capital — الأصول ورأس المال (Completed 2027-01-01)
+
+- New sidebar page «الأصول ورأس المال» (`src/views/AssetsCapitalView.vue`, nav key `assetsCapital` inserted after liabilities to preserve hard-coded nav indices) with two tabs. Before this, account 105 Equipment existed in the chart/reports but nothing posted to it (purchases forced 104, expenses forced expense accounts); cash capital existed only buried in Funding as `owner_capital`.
+- Assets tab: `src-core/services/assets.js` + additive `fixed_assets` table (`CREATE TABLE IF NOT EXISTS` in `schema.sql`); acquisition types post Dr 105 / Cr 101 (cash), Dr 105 / Cr 201 + linked supplier liability (credit), Dr 105 / Cr 301 (owner in-kind contribution, no cash). Transactional create/update (void + repost)/void with `assertDateEditable`, reference type `asset`, commands `list_assets`/`create_asset`/`update_asset`/`void_asset`/`assets_summary`.
+- Capital tab: dedicated cash-contribution form delegating unchanged to `create_funding` (`owner_capital` → Dr 101 / Cr 301); cards show cash contributions, in-kind total, and the 301 ledger balance. Opening capital = contribution dated the accounting start date.
+- Permissions: owner/accountant write assets + capital; read-only can view the asset register only (`list_assets`/`assets_summary` in READ_ONLY set; capital tab hidden because `list_funding` stays accountant/owner).
+- Reports unchanged: 105 flows into Financial Position/trial balance; annual cash flow already classifies 105 cash purchases as investing (`investing_assets`); in-kind/credit are non-cash and excluded. No depreciation/disposal/opening-balance-sheet in this version.
+- Tests: `tests/assets-capital.test.mjs` 12/12 (migration, three journals, linked liability, edit/void, closed period, cash-flow classification, permissions); full suite passes **158/158**; `npm run build:web` succeeds. Full spec in `projectTasks.md` ("Completed Feature: Fixed Assets & Owner Capital").

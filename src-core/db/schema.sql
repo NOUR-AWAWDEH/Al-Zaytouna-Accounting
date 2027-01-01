@@ -436,3 +436,23 @@ CREATE TABLE IF NOT EXISTS pricing_analyses (
 );
 CREATE INDEX IF NOT EXISTS idx_pricing_analyses_created
   ON pricing_analyses(created_at DESC, id DESC);
+
+-- Fixed assets register (account 105). Equipment purchases and in-kind owner
+-- contributions are recorded here instead of purchases (inventory 104) or
+-- expenses, so the register total always ties to the 105 ledger balance.
+CREATE TABLE IF NOT EXISTS fixed_assets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  asset_date TEXT NOT NULL,
+  asset_name TEXT NOT NULL CHECK (length(trim(asset_name)) > 0),
+  supplier TEXT NOT NULL DEFAULT '',
+  cost INTEGER NOT NULL CHECK (cost > 0),
+  acquisition_type TEXT NOT NULL CHECK (acquisition_type IN (
+    'cash_purchase', 'credit_purchase', 'owner_contribution'
+  )),
+  notes TEXT NOT NULL DEFAULT '',
+  is_voided INTEGER NOT NULL DEFAULT 0 CHECK (is_voided IN (0, 1)),
+  void_reason TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_fixed_assets_date ON fixed_assets(asset_date, is_voided);
