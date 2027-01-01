@@ -12,6 +12,7 @@ import * as liabilities from './services/liabilities.js';
 import * as cash from './services/cash.js';
 import * as fiscalYears from './services/fiscal-years.js';
 import * as reports from './services/reports.js';
+import * as annualReports from './services/annual-reports.js';
 import * as dashboard from './services/dashboard.js';
 import * as settings from './services/settings.js';
 import * as backup from './services/backup.js';
@@ -122,6 +123,9 @@ export function createSystem(dbPath) {
     resolveDateRange: (options) => reports.resolveDateRange(options),
     getReport: (key, options) => reports.generateReport(db, key, options),
     getAllReports: (options) => reports.generateAllReports(db, options),
+    getAnnualReportList: () => annualReports.getAnnualReportList(),
+    getAnnualReport: (key, options) => annualReports.generateAnnualReport(db, key, options),
+    getAnnualPackage: (options) => annualReports.generateAnnualPackage(db, options),
     getJournalRaw: (filters) => getJournal(db, filters),
 
     // Backup & restore (manual + scheduled daily automatic backup)
@@ -243,6 +247,9 @@ const COMMAND_MAP = Object.freeze({
   get_report_list: (sys) => sys.REPORT_LIST,
   get_report: (sys, p) => sys.getReport(p.key, p.options),
   get_all_reports: (sys, p) => sys.getAllReports(p),
+  get_annual_report_list: (sys) => sys.getAnnualReportList(),
+  get_annual_report: (sys, p) => sys.getAnnualReport(p.key, p.options ?? p),
+  get_annual_package: (sys, p) => sys.getAnnualPackage(p),
 
   create_backup: (sys, p) => sys.createBackup(p.destination_path),
   validate_backup: (sys, p) => sys.validateBackup(p.backup_path),

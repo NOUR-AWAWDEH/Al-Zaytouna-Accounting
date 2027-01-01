@@ -273,7 +273,7 @@ export function referenceTypeLabel(key) {
 
 /** Downloads a UTF-8 BOM CSV so spreadsheet apps open Arabic text properly. */
 export function downloadCsv(filename, csvBody) {
-  const content = `\uFEFF${csvBody}`;
+  const content = String(csvBody).startsWith('\uFEFF') ? csvBody : `\uFEFF${csvBody}`;
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');

@@ -16,6 +16,9 @@ import PageHeader from '../components/PageHeader.vue';
 import DataTable from '../components/DataTable.vue';
 import DateFilters from '../components/DateFilters.vue';
 import Icon from '../components/Icon.vue';
+import AnnualReportsView from './AnnualReportsView.vue';
+
+const activeTab = ref('periodic');
 
 const REPORT_GROUPS = [
   {
@@ -257,13 +260,33 @@ onMounted(async () => {
 <template>
   <section class="view-section reports-view">
     <PageHeader
-      :title="ar.reports.title"
-      :subtitle="ar.reports.subtitle"
+      :title="activeTab === 'annual' ? ar.annual.packageTitle : ar.reports.title"
+      :subtitle="activeTab === 'annual' ? ar.annual.packageSubtitle : ar.reports.subtitle"
       icon="reports"
       :loading="loading"
       @refresh="loadReport"
     />
 
+    <div class="reports-tabs no-print">
+      <button
+        type="button"
+        class="reports-tab"
+        :class="{ active: activeTab === 'periodic' }"
+        @click="activeTab = 'periodic'"
+      >
+        {{ ar.annual.tabPeriodic }}
+      </button>
+      <button
+        type="button"
+        class="reports-tab"
+        :class="{ active: activeTab === 'annual' }"
+        @click="activeTab = 'annual'"
+      >
+        {{ ar.annual.tabAnnual }}
+      </button>
+    </div>
+
+    <template v-if="activeTab === 'periodic'">
     <div class="reports-picker card no-print">
       <div class="card-body">
         <div class="report-groups">
@@ -399,5 +422,7 @@ onMounted(async () => {
         <span class="num" dir="ltr">{{ formatNumber(report.rows.length, 0) }}</span>
       </div>
     </div>
+    </template>
+    <AnnualReportsView v-else />
   </section>
 </template>

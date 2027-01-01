@@ -21,6 +21,92 @@ export function isReportMoneyColumn(key) {
   return MONEY_COLUMNS.has(key);
 }
 
+/** Formats one annual-report cell according to its core-provided column kind. */
+export function formatAnnualCell(column, value) {
+  if (value === null || value === undefined || value === '') return '—';
+  const kind = column?.kind || 'text';
+  if (kind === 'money') return formatMoney(value);
+  if (kind === 'percent') return `${formatNumber(value, 2)}%`;
+  if (kind === 'number') return formatNumber(value, 3);
+  if (kind === 'date') return formatDate(value);
+  if (typeof value === 'boolean') return value ? 'نعم' : 'لا';
+  if (typeof value === 'object') return '—';
+  return String(value);
+}
+
+function annualCsvValue(column, value) {
+  if (value === null || value === undefined) return '';
+  const kind = column?.kind || 'text';
+  if (kind === 'money') return agorotsToNisInput(value);
+  if (kind === 'percent') return Number.isFinite(Number(value)) ? Number(value).toFixed(2) : '';
+  if (kind === 'date') return String(value);
+  if (typeof value === 'object') return '';
+  return String(value);
+}
+
+/**
+ * Builds a complete annual-package CSV body with every section, Arabic
+ * headers, exact decimal NIS money values, warnings and ratio reasons.
+ * The caller prepends the UTF-8 BOM when downloading (downloadCsv).
+ */
+export function buildAnnualReportCsv(report, businessName, rangeLabel) {
+  const esc = (value) => csvEscape(value);
+  const lines = [];
+  lines.push([report.title_ar, businessName || '', rangeLabel || ''].map(esc).join(','));
+  lines.push([ar.reports.fiscalYear, report.fiscal_year].map(esc).join(','));
+  lines.push(['حالة السنة المالية', report.status_ar || ''].map(esc).join(','));
+  lines.push(['حالة الفترة', report.period_status_ar || ''].map(esc).join(','));
+  lines.push(['العملة', 'الشيكل (₪)'].map(esc).join(','));
+
+  const warnings = report.warnings || [];
+  if (warnings.length) {
+    lines.push('');
+    lines.push(esc('التحذيرات'));
+    for (const warning of warnings) lines.push(esc(warning));
+  }
+
+  const kpis = report.kpis || [];
+  if (kpis.length) {
+    lines.push('');
+    lines.push(esc('المؤشرات الرئيسية'));
+    for (const item of kpis) {
+      const value = item.kind === 'money'
+        ? annualCsvValue({ kind: 'money' }, item.value)
+        : String(item.value ?? '');
+      lines.push([item.label, value].map(esc).join(','));
+    }
+  }
+
+  for (const sec of report.sections || []) {
+    lines.push('');
+    lines.push(esc(sec.title_ar));
+    const columns = sec.columns || [];
+    lines.push(columns.map((c) => esc(c.label)).join(','));
+    for (const row of sec.rows || []) {
+      lines.push(columns.map((c) => esc(annualCsvValue(c, row[c.key]))).join(','));
+    }
+    if (sec.totals && typeof sec.totals === 'object') {
+      const hasColumnTotals = columns.some((c) => Object.prototype.hasOwnProperty.call(sec.totals, c.key));
+      if (hasColumnTotals) {
+        lines.push(columns.map((c, idx) => {
+          if (idx === 0) return esc('الإجمالي');
+          if (!Object.prototype.hasOwnProperty.call(sec.totals, c.key)) return esc('');
+          return esc(annualCsvValue(c, sec.totals[c.key]));
+        }).join(','));
+      }
+    }
+    if (sec.notes_ar) {
+      lines.push(esc(`ملاحظة: ${sec.notes_ar}`));
+    }
+  }
+
+  if (report.notes_ar) {
+    lines.push('');
+    lines.push(esc(report.notes_ar));
+  }
+  return `\uFEFF${lines.join('\r\n')}\r\n`;
+}
+
 export function isReportLtrColumn(reportKey, key) {
   if (MONEY_COLUMNS.has(key)) return true;
   return ['code', 'count', 'quantity', 'date', 'due_date'].includes(key);

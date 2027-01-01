@@ -18,6 +18,7 @@ const loadError = ref('');
 
 const fiscalData = ref({ years: [], pending_close_years: [], current_fiscal_year: null });
 const preview = ref(null);
+const checklist = ref(null);
 const previewOpen = ref(false);
 const reviewChecked = ref(false);
 const notes = ref('');
@@ -116,11 +117,17 @@ async function loadOpening() {
 async function openReview(year) {
   previewLoading.value = true;
   preview.value = null;
+  checklist.value = null;
   reviewChecked.value = false;
   notes.value = '';
   previewOpen.value = true;
   try {
-    preview.value = await call('get_fiscal_year_close_preview', { year });
+    const [previewData, checklistData] = await Promise.all([
+      call('get_fiscal_year_close_preview', { year }),
+      call('get_annual_report', { key: 'year_end_checklist', options: { fiscal_year: year } }).catch(() => null),
+    ]);
+    preview.value = previewData;
+    checklist.value = checklistData;
   } catch (err) {
     previewOpen.value = false;
     notifyError(err);
@@ -133,6 +140,7 @@ function closeReview() {
   if (closing.value) return;
   previewOpen.value = false;
   preview.value = null;
+  checklist.value = null;
   reviewChecked.value = false;
   notes.value = '';
 }
@@ -368,6 +376,55 @@ onMounted(async () => {
               {{ formatMoney(Math.abs(Number(preview.net_result))) }}
             </span>
           </div>
+        </div>
+
+        <div v-if="checklist" class="fy-checklist">
+          <h4 class="section-subtitle">{{ ar.annual.checklistTitle }}</h4>
+          <p class="form-hint">{{ ar.annual.checklistSummaryHint }}</p>
+          <div class="kv-grid" style="margin-bottom: 12px">
+            <div class="kv-item">
+              <span class="kv-label">{{ ar.annual.checklistCanClose }}</span>
+              <span class="kv-value">{{ checklist.totals.can_close ? ar.annual.yes : ar.annual.no }}</span>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">{{ ar.annual.checklistWarnings }}</span>
+              <span class="kv-value num" dir="ltr">{{ checklist.totals.warning_count }}</span>
+            </div>
+            <div class="kv-item">
+              <span class="kv-label">{{ ar.annual.checklistBlockers }}</span>
+              <span class="kv-value num" dir="ltr">{{ checklist.totals.blocker_count }}</span>
+            </div>
+          </div>
+          <div v-if="checklist.warnings && checklist.warnings.length" class="alert alert-warning">
+            <Icon name="alert" :size="20" />
+            <div style="flex: 1">
+              <strong>{{ ar.annual.checklistWarnings }}:</strong>
+              <ul class="fy-checklist-list">
+                <li v-for="(item, idx) in checklist.warnings" :key="idx">{{ item }}</li>
+              </ul>
+            </div>
+          </div>
+          <div v-if="checklist.system_blockers && checklist.system_blockers.length" class="alert alert-warning">
+            <Icon name="alert" :size="20" />
+            <div style="flex: 1">
+              <strong>{{ ar.annual.checklistBlockers }}:</strong>
+              <ul class="fy-checklist-list">
+                <li v-for="(item, idx) in checklist.system_blockers" :key="idx">{{ item }}</li>
+              </ul>
+            </div>
+          </div>
+          <DataTable
+            v-if="checklist.sections && checklist.sections.length"
+            compact
+            :columns="[
+              { key: 'area', label: 'المجال', width: '140px' },
+              { key: 'item', label: 'البند', width: '200px' },
+              { key: 'status_ar', label: 'الحالة', width: '120px' },
+              { key: 'details', label: 'التفاصيل' },
+            ]"
+            :rows="checklist.sections[0].rows || []"
+            :row-key="(row, idx) => idx"
+          />
         </div>
 
         <h4 class="section-subtitle">{{ ar.fiscalYears.closingJournalTitle }}</h4>

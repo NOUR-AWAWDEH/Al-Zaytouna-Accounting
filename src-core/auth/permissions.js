@@ -25,6 +25,7 @@ const READ_ONLY = new Set([
   'get_journal', 'get_public_settings',
   'list_fiscal_years', 'get_fiscal_year_close_preview', 'get_fiscal_year_opening_balances',
   'get_report_list', 'get_report', 'get_all_reports',
+  'get_annual_report_list', 'get_annual_report', 'get_annual_package',
 ]);
 
 const ACCOUNTANT_READ = new Set([

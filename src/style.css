@@ -3457,3 +3457,320 @@ input[type="radio"] {
     min-height: 48px;
   }
 }
+
+/* ---------------------------------------------------------------- */
+/* Annual financial reporting package                               */
+/* ---------------------------------------------------------------- */
+
+.reports-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.reports-tab {
+  border: 1px solid var(--border-soft, #d8d4c8);
+  background: var(--surface, #fff);
+  color: var(--text-soft, #555);
+  padding: 9px 18px;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.reports-tab:hover {
+  border-color: var(--olive-700, #6b7a3a);
+  color: var(--olive-900, #3d4a1f);
+}
+
+.reports-tab.active {
+  background: var(--olive-700, #6b7a3a);
+  border-color: var(--olive-700, #6b7a3a);
+  color: #fff;
+}
+
+.annual-toolbar {
+  margin-bottom: 16px;
+}
+
+.annual-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft, #e6e2d8);
+}
+
+.annual-report-paper {
+  direction: rtl;
+}
+
+.annual-report-paper + .annual-report-paper {
+  margin-top: 38px;
+  padding-top: 28px;
+  border-top: 2px dashed var(--border-soft, #d8d4c8);
+}
+
+.annual-warnings {
+  background: #fff8e6;
+  border: 1px solid #e8c97a;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+}
+
+.annual-warnings-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+  color: #7a5a10;
+}
+
+.annual-warnings ul {
+  margin: 0;
+  padding-inline-start: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.annual-report-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.annual-report-card {
+  border: 1px solid var(--border-soft, #d8d4c8);
+  background: var(--surface-cream, #fbf9f2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--olive-900, #3d4a1f);
+  text-align: right;
+  cursor: pointer;
+}
+
+.annual-report-card:hover {
+  border-color: var(--olive-700, #6b7a3a);
+  background: #fff;
+}
+
+.annual-kpi-text {
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.annual-section {
+  margin-bottom: 22px;
+}
+
+.annual-section-note {
+  margin: 0 0 8px;
+  color: var(--text-soft, #666);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.annual-ratios-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.annual-ratio-card {
+  border: 1px solid var(--border-soft, #e0dccf);
+  border-radius: 14px;
+  padding: 14px;
+  background: #fff;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.annual-ratio-card.is-unavailable {
+  background: #faf8f1;
+}
+
+.annual-ratio-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.annual-ratio-result {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--olive-900, #3d4a1f);
+}
+
+.annual-ratio-card.is-unavailable .annual-ratio-result {
+  font-size: 1rem;
+  color: #7a5a10;
+}
+
+.annual-ratio-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.annual-ratio-label {
+  font-weight: 700;
+  color: var(--text-soft, #666);
+  font-size: 0.78rem;
+}
+
+.annual-ratio-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  background: #fff8e6;
+  border: 1px solid #e8c97a;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: #6b4f0e;
+}
+
+.annual-proxy-card {
+  border: 1px dashed var(--border-soft, #c9c4b4);
+  border-radius: 14px;
+  padding: 14px;
+  background: var(--surface-cream, #fbf9f2);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.annual-proxy-card h4 {
+  margin: 0;
+  font-size: 0.95rem;
+  color: var(--olive-900, #3d4a1f);
+}
+
+.annual-proxy-card p {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.55;
+}
+
+.annual-chart {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft, #e6e2d8);
+  border-radius: 12px;
+  background: var(--surface-cream, #fbf9f2);
+}
+
+.annual-chart-row {
+  display: grid;
+  grid-template-columns: 110px 1fr 110px;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.annual-chart-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-soft, #666);
+}
+
+.annual-chart-track {
+  height: 12px;
+  background: #ece8dc;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.annual-chart-bar {
+  height: 100%;
+  background: var(--olive-700, #6b7a3a);
+  border-radius: 999px;
+}
+
+.annual-chart-bar.is-negative {
+  background: #b4533a;
+}
+
+.annual-chart-value {
+  text-align: left;
+}
+
+.annual-report-notes {
+  margin-top: 14px;
+}
+
+.fy-checklist {
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-soft, #e6e2d8);
+}
+
+.fy-checklist-list {
+  margin: 6px 0 0;
+  padding-inline-start: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.86rem;
+  line-height: 1.6;
+}
+
+@media print {
+  .annual-report-paper + .annual-report-paper {
+    page-break-before: always;
+    border-top: none;
+    margin-top: 0;
+    padding-top: 0;
+  }
+
+  .annual-report-cards {
+    display: none !important;
+  }
+
+  .annual-warnings,
+  .annual-ratio-warning {
+    background: #ffffff !important;
+    border: 1px solid #666666 !important;
+    color: #000000 !important;
+  }
+
+  .annual-ratio-card,
+  .annual-proxy-card,
+  .annual-chart {
+    background: #ffffff !important;
+    border: 1px solid #666666 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  .annual-chart-bar {
+    background: #444444 !important;
+  }
+
+  .annual-chart-bar.is-negative {
+    background: #8a2f1c !important;
+  }
+}

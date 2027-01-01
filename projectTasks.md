@@ -1207,3 +1207,262 @@ Implemented a proper fiscal year-end closing system in the offline Arabic RTL ac
 6. UI placement: dedicated `السنوات المالية` page in the sidebar.
 7. Reports include a fiscal-year selector in addition to custom date ranges.
 8. Post-close corrections are allowed only as new entries in an open future period; editing/voiding closed-year records is blocked.
+
+---
+
+# New Task: Annual Financial Reporting Package (Planned 2027-01-01 — Approved in Principle)
+
+## Goal
+
+Build a complete annual financial reporting package inside the offline Arabic RTL accounting system (Vue 3 + Tauri + Node/SQLite). The package is selected by fiscal year and contains a landing summary page plus 19 detailed reports covering the financial statements, business performance, financial control, and annual financial ratios — while preserving all existing accounting records, closing behavior, fiscal-year locks, and the existing 17-report periodic list.
+
+## Status and conditions
+
+- The plan is approved in principle. Implementation has **not** started and awaits final approval before Phase 1.
+- Keep the six-phase sequence below; do not proceed to the next phase until each phase passes its focused tests, the full test suite, closing checks, and historical-report checks.
+- Preserve existing accounting records, closing behavior, fiscal-year locks, and the existing 105-test baseline.
+- Do **not** add new fiscal-year closing blockers without explicit approval. Checklist reconciliation/inventory/COGS issues remain warnings only.
+- Do **not** add customer management, production/recipe, stocktake, or bank modules as part of this reporting task.
+- No new database migrations unless genuinely required (current plan requires none).
+- Keep COGS limitations visible in all affected reports; never imply ledger reconciliation proves physical inventory accuracy.
+- All user-facing reports, labels, formulas, explanations, and warnings must be Arabic RTL; calculations live in core services, never in Vue.
+
+## Final approved report list
+
+### Package landing page
+
+**`annual_summary` — ملخص السنة المالية** (landing page, not counted among the 19 detailed reports)
+
+Shows: selected fiscal year, exact period, status, partial-year indicator, currency NIS; key figures from the core reports; fiscal-year closing status and checklist summary; COGS and data-quality warnings; a compact **المؤشرات المالية السنوية** section using the same core ratio results as report 19; links/cards to the reports below; print, CSV and package-print actions.
+
+### Detailed reports — 19 reports
+
+| # | Key | Arabic title | Main content |
+|---|---|---|---|
+| **Financial statements** ||||
+| 1 | `annual_profit_and_loss` | قائمة الدخل السنوية | 401 sales, 501 COGS, gross profit = 401 − 501, operating expenses, 402 other income separately below gross profit, net result |
+| 2 | `annual_financial_position` | المركز المالي السنوي | Cumulative assets, liabilities, equity including current/unclosed result, 303 separately, drawings as negative equity |
+| 3 | `annual_trial_balance` | ميزان المراجعة السنوي | Opening Dr/Cr, period Dr/Cr, closing-entry Dr/Cr, ending Dr/Cr |
+| 4 | `general_ledger` | دفتر الأستاذ العام | Account ledger: opening, lines, running balance, closing; account index |
+| 5 | `annual_cash_flow` | قائمة التدفقات النقدية السنوية | Corrected cash flow: actual operating/investing/financing flows separated from cash reconciliation adjustments, plus physical-count/derived reconciliation |
+| 6 | `statement_of_changes_in_equity` | قائمة التغير في حقوق الملكية | Capital, drawings, retained earnings 303, current/unclosed result, closing transfer |
+| 7 | `opening_balances` | تقرير الأرصدة الافتتاحية | Derived opening balances, prior closing comparison, difference and checks |
+| **Business performance** ||||
+| 8 | `annual_sales_analysis` | تحليل المبيعات السنوي | Annual/monthly/cash-credit/product analysis; reconciliation to 401; no claimed customer or quantity data |
+| 9 | `annual_expense_analysis` | تحليل المصروفات السنوي | Ledger-based expense analysis by account/category and month; source reconciliation |
+| 10 | `annual_purchases_analysis` | تحليل المشتريات السنوي | Monthly, supplier, item, quantity and average-cost analysis; reconciliation to purchase journals/movements |
+| 11 | `annual_wastage_analysis` | تحليل الهالك والفاقد السنوي | Reason/item/unit/month analysis; journaled cost vs estimated non-journaled value |
+| 12 | `year_end_inventory_valuation` | تقييم المخزون الدفتري في نهاية السنة | **Historical book** quantity/value by item; explicitly not physically verified inventory |
+| 13 | `monthly_financial_trend` | الاتجاه المالي الشهري | Monthly ledger revenue, COGS, expenses, net, margins, cash, with memo operational data |
+| **Financial control** ||||
+| 14 | `annual_receivables` | تقرير الذمم المدينة — ضوابط وسجلات | Separate ledger control balances, credit-sales records, and recoverable advances; no claimed customer balances or aging |
+| 15 | `annual_payables_debts` | تقرير الذمم الدائنة والالتزامات | Year-end outstanding by debt type/account, movement, aging, dated payments, ledger reconciliation |
+| 16 | `annual_cash_reconciliation` | ملخص التسوية النقدية السنوي | Ledger cash summary, session methods, differences, coverage, last physical count vs derived balances |
+| 17 | `account_anomaly_review` | مراجعة حركة الحسابات والاستثناءات | Integrity, reconciliation, linkage, normal-balance, cash and closed-year checks |
+| 18 | `year_end_checklist` | قائمة تحقق إقفال السنة | Formal checklist reusing close preview; warnings only; no new closing blockers |
+| **Summary and indicators** ||||
+| 19 | `annual_financial_ratios` | المؤشرات المالية السنوية | Eight indicators with formula, sources, result or “غير متاح”, Arabic explanation and data-quality warning |
+
+The existing 17 periodic reports remain in the periodic tab. Existing `cash_flow` remains a detailed cash-movement report and is clearly distinguished from the new classified annual cash flow statement.
+
+## Required accounting corrections
+
+### Profit and Loss
+
+- Sales revenue = 401 credits − 401 debits, excluding `year_end_close`.
+- COGS = 501 debits − 501 credits, excluding `year_end_close`.
+- **Gross profit = 401 − 501 only.**
+- Account 402 is shown separately as **other income below gross profit** (removes the current practice of including 402 in gross profit).
+- Operating result = gross profit − operating expenses (502–514 excluding 501).
+- Net result = operating result + 402.
+- 402 remains revenue for closing and net result, but is never presented as sales revenue or gross margin; sales revenue and non-repayable support/other income stay distinct.
+
+### Inventory valuation
+
+- Arabic title: **تقييم المخزون الدفتري في نهاية السنة**.
+- Historical quantity and value are reconstructed from dated inventory movements (movement-based valuation), not from current `inventory_items`.
+- Explicitly states: it is **historical book value**, not a physical count; reconciliation to account 104 proves only book-to-book consistency; it does not prove physical existence, condition, completeness of recorded movements, or net realizable value; before accounting start inventory is assumed zero and no stocktake adjustment exists.
+- No physical-verification column is fabricated; physical verification status shows «غير متوفر — لا يوجد جرد فعلي مسجل».
+- The same distinction applies to inventory turnover.
+
+### Accounts Receivable
+
+The AR report has three clearly separated sections plus a reconciliation memo:
+
+1. **Ledger control balances** — opening, debits, credits, closing for 103 and 1031 using cumulative activity through year-end.
+2. **Credit sales records** — active credit sales up to year-end: date, amount, optional product name; explicitly labelled as sales records only, not confirmed outstanding customer balances; customer shown as «غير محدد»; no aging buckets and no per-customer outstanding claims.
+3. **Recoverable advances** — recoverable withdrawals, beneficiary, original amount, dated settlements up to year-end (from `withdrawal_settlements`, not current `settled_amount`), and outstanding amount as of year-end.
+4. **Reconciliation memo** — compares ledger 103/1031 with composed records and explains differences; a zero difference still does not prove a specific credit sale is unpaid or collectible.
+
+Required Arabic disclosure:
+
+> **لا يوجد ربط بين المبيعات الآجلة والعملاء أو التحصيلات.** لا يتتبع النظام العملاء ولا يسجل تحصيل المبيعات الآجلة أو تخصيص الدفعات عليها؛ لذلك لا يمكن إثبات أن رصيد أي بيع آجل ما زال قائماً، ولا تحديد أعمار الذمم حسب العميل. الأرقام المعروضة هي أرصدة ضبط دفترية وسجلات مبيعات آجلة وسلف قابلة للاسترداد، وليست كشف ذمم مؤكداً.
+
+### Corrected annual cash flow classification
+
+Core rule: **actual cash flows** are account 101 movements whose journal entry is **not** `reference_type = 'cash_session'`. `cash_session` difference entries are **cash reconciliation adjustments**, never operating, investing, or financing cash flows.
+
+| Section | Actual inflows | Actual outflows |
+|---|---|---|
+| **Operating** | Cash sales (401); non-repayable support/other income (402); actual cash receipts from operating activity | Cash purchases of inventory; cash operating expenses; payments of supplier/accrued/other operating liabilities |
+| **Investing** | Recoverable advance settlements; asset disposals if any | Recoverable advances; equipment/prepaid asset purchases if any |
+| **Financing** | Owner capital contributions (301); loans and repayable funding proceeds (202) | Loan/repayable-funding repayments; permanent owner/family/other withdrawals (302/3021/3022) |
+
+Mapping details:
+
+- Operating inflows: `sale` cash entries (401); `funding` types `family_support`/`other_support` (402).
+- Operating outflows: `purchase`, `expense`, and `liability_payment` for operating liabilities (201, 2011, 2012, 204; supplier/accrued/other operating debts).
+- Financing inflows: owner capital (301), loans/repayable funding (202), manual liability entries credited to 202.
+- Financing outflows: `liability_payment` for 202/loan/repayable funding; non-recoverable withdrawals.
+- Investing inflows: `withdrawal_settlement` for recoverable advances; cash received from asset accounts 105/106.
+- Investing outflows: recoverable withdrawals (103/1031); cash purchases of assets 105/106.
+- Any non-`cash_session` 101 movement not matched goes to a separate line «تدفقات نقدية فعلية أخرى غير مصنفة» with a warning; it is never dropped.
+- Account 102 Bank is excluded and shown only as a memo with a warning if it has movement.
+- Non-cash transactions (credit sales, credit purchases, credit expenses, etc.) never appear in cash flows.
+
+Statement structure:
+
+1. Actual operating cash flows — inflows, outflows, net.
+2. Actual investing cash flows — inflows, outflows, net.
+3. Actual financing cash flows — inflows, outflows, net.
+4. Net actual cash flows = operating + investing + financing.
+5. **Cash reconciliation adjustments — not actual cash flows** — shortages/overages discovered at closing; net adjustments reconciled to ledger 101 lines with `reference_type = 'cash_session'`.
+6. Net change in ledger cash = net actual cash flows + net reconciliation adjustments.
+7. Ledger cash reconciliation: opening ledger cash 101 + net change = closing ledger cash 101, equal to cumulative ledger 101 at year-end.
+
+Physical-count / derived reconciliation section «مطابقة النقدية الدفترية مع آخر جرد فعلي والرصيد التقديري»:
+
+- Ledger cash at year-end.
+- Latest physical cash count up to year-end: date and `actual_counted_balance` from the latest actual/combined session with a counted balance.
+- Bridge: last counted amount + net actual cash flows after count date + net reconciliation adjustments after count date = year-end ledger cash; residual check must be 0 or flagged. Movements after count cover the full interval from count date to year-end, not only the current fiscal year.
+- Latest derived closing up to year-end, if any: date and derived balance, labelled **تقديري غير موثق بالعدّ**, never mixed with or called physical cash; its effect appears in adjustments after count.
+- Physical verification status: if the last count is before year-end, state year-end physical cash is not verified and a zero bridge explains only book movements; if no count exists, show «لا يوجد جرد نقدي فعلي مسجل» with no counted amount.
+
+The Annual Cash Reconciliation Summary uses the same separation.
+
+## Annual Financial Ratios — «المؤشرات المالية السنوية»
+
+Presentation rules: every indicator returns Arabic name, formula, required source accounts/records, result or **غير متاح** with reason, short Arabic explanation, and data-quality warning. No calculation with zero/negative denominator where inappropriate or missing data. Open-year/partial-year results are marked **أولي / فترة جزئية** and not annualized. COGS limitations appear on every affected ratio. Ratios are calculated in the core service; Vue only renders them. No current/non-current classification, operating-day calendar, customer module, stocktake module, production module, or bank module is added.
+
+### Exact formulas and availability
+
+1. **Sales growth — نمو المبيعات**
+   - Formula: `((إيرادات المبيعات 401 للسنة الحالية − إيرادات المبيعات 401 للسنة السابقة) ÷ إيرادات المبيعات 401 للسنة السابقة) × 100`
+   - Sources: 401 net credit movement excluding `year_end_close` for both years; `fiscal_years` metadata.
+   - Availability: both current and prior fiscal years exist and are closed/final, complete comparable annual periods (not partial first year), prior-year 401 > 0. Current-year 401 may be zero (growth −100%). Otherwise **غير متاح**.
+   - Explanation: «يقيس نسبة تغير إيرادات المبيعات (حساب 401) عن السنة المالية السابقة. لا يشمل الدعم والإيرادات الأخرى (402).»
+   - Warning: «لا تُقارن سنة جزئية بسنة كاملة، ولا تُستخدم سنة مالية مفتوحة. النمو محسوب من إيرادات المبيعات فقط، وقد يتأثر بمزيج الأسعار والكميات دون تفصيل.»
+
+2. **Gross profit margin — هامش الربح الإجمالي**
+   - Formula: `((401 − 501) ÷ 401) × 100 = مجمل الربح ÷ إيرادات المبيعات 401`
+   - Sources: 401 and 501 excluding `year_end_close`.
+   - Availability: 401 > 0 and recorded 501 > 0. If 501 = 0, **غير متاح** (a zero recorded COGS would produce a misleading 100% margin).
+   - Explanation: «نسبة مجمل الربح إلى إيرادات المبيعات (401)، حيث مجمل الربح = 401 − 501. يقيس ربحية المبيعات قبل المصروفات التشغيلية والدعم.»
+   - Warning: «تحذير: 501 يعتمد على قيود استهلاك يدوية وغير مرتبط بالإنتاج أو الكميات المبيعة؛ قد يكون الهامش غير دقيق. لا يشمل 402.»
+
+3. **Net profit margin — هامش صافي الربح**
+   - Formula: `(صافي النتيجة ÷ 401) × 100` where `صافي النتيجة = 401 + 402 − 501 − مصروفات 502–514` excluding `year_end_close`.
+   - Sources: 401, 402, 501–514 excluding `year_end_close`.
+   - Availability: 401 > 0 and recorded 501 > 0 when 401 > 0; otherwise **غير متاح**. Negative result allowed and shown negative.
+   - Explanation: «نسبة صافي الربح أو الخسارة إلى إيرادات المبيعات (401). يشمل البسط الإيرادات الأخرى والدعم (402) وجميع المصروفات.»
+   - Warning: «تحذير: يعتمد على 501 المسجل يدوياً وقد تكون تكلفة البضاعة المباعة ناقصة؛ كما أن إدراج 402 في البسط قد يرفع الهامش دون أن يكون ناتجاً عن المبيعات.»
+
+4. **Operating expense ratio — نسبة المصروفات التشغيلية**
+   - Formula: `(مجموع المصروفات التشغيلية 502–514 باستثناء 501 ÷ 401) × 100`
+   - Sources: direct ledger balances of 502–514 excluding 501 (including 5131 and custom expense subaccounts), excluding `year_end_close`; account 401.
+   - Availability: 401 > 0; does not require COGS. Includes wastage 514 and cash difference 5131 as presented in the approved P&L.
+   - Explanation: «نسبة المصروفات التشغيلية (502–514 عدا 501) إلى إيرادات المبيعات 401؛ تقيس عبء المصروفات التشغيلية مقارنة بالمبيعات.»
+   - Warning: «لا تعتمد على تكلفة البضاعة المباعة (501)، لكنها تشمل الهالك 514 وفروق التسوية النقدية 5131 حسب القيد؛ وقد تختلف عن مصروفات التشغيل الجارية إذا كانت هذه البنود جوهرية. الدعم 402 ليس في المقام.»
+
+5. **Owner withdrawals ratio — نسبة سحوبات المالك**
+   - Formula: `(إجمالي السحوبات النهائية ÷ صافي الربح) × 100` where final withdrawals = net debit movement in direct accounts `302 + 3021 + 3022` during the fiscal year, excluding closing entries; recoverable advances (103/1031) excluded; owner/family/other split shown as memo detail.
+   - Sources: 302, 3021, 3022; net result from the P&L calculator.
+   - Availability: net profit > 0; if 401 > 0 then recorded 501 > 0; otherwise **غير متاح**. Net profit ≤ 0 → **غير متاح**. Zero withdrawals with positive profit gives 0%.
+   - Explanation: «نسبة إجمالي السحوبات النهائية (المالك والعائلة وسحوبات أخرى؛ الحسابات 302 و3021 و3022) إلى صافي الربح. تبين الجزء من الربح الذي تم سحبه، وليست مصروفاً.»
+   - Warning: «تشمل السحوبات النهائية فقط ولا تشمل السلف القابلة للاسترداد (103/1031). تتأثر بدقة صافي الربح، خصوصاً اكتمال 501؛ وإذا كان صافي الربح صفراً أو سالباً لا تُحتسب النسبة.»
+
+6. **Current ratio — نسبة التداول**
+   - Formula: `الأصول المتداولة ÷ الخصوم المتداولة`
+   - Required sources: classified current assets and current liabilities including maturity/due-date classification for loans and liabilities.
+   - Availability: **غير متاح دائماً في هذا النطاق** — no current/non-current classification exists; equipment 105 is not automatically current; loans 202 have no maturity split; linked purchase/expense liabilities lack due dates. No approximate ratio from total assets/liabilities is shown.
+   - Explanation: «تقيس قدرة الأصول المتداولة على تغطية الخصوم المتداولة. تتطلب تصنيفاً متداولاً/غير متداول وتواريخ استحقاق.»
+   - Warning: «لا يمكن احتساب النسبة حالياً: لا يوجد تصنيف للأصول والخصوم المتداولة، ولا لمدد القروض أو تواريخ استحقاق الالتزامات المرتبطة بالمشتريات والمصروفات. لن يُعرض رقم تقريبي لتجنب التضليل.»
+
+7. **Inventory turnover — معدل دوران المخزون**
+   - Formula: `501 ÷ ((رصيد 104 أول الفترة + رصيد 104 آخر الفترة) ÷ 2)` using opening and closing **book inventory** values from the historical movement-based valuation.
+   - Sources: 501 excluding `year_end_close`; 104 at the day before `year_start` and at `year_end`, reconciled to the historical movement valuation.
+   - Availability: average book inventory > 0 and recorded 501 > 0; otherwise **غير متاح**. Partial/open period may show only with period-status warning and is not annualized.
+   - Explanation: «عدد مرات استهلاك/صرف المخزون الدفتري خلال الفترة، بناءً على تكلفة البضاعة المباعة المسجلة (501) ومتوسط رصيد المخزون الدفتري (104). ليس مقياساً للتحقق المادي.»
+   - Warning: «تحذير: 501 يعتمد على قيود استهلاك يدوية وقد يكون ناقصاً، و104 قيمة دفترية تاريخية غير مؤكدة بجرد فعلي؛ لذلك النسبة إرشادية ولا تعكس دوران المخزون الفعلي. لا تُفهرس سنوياً للفترات الجزئية أو المفتوحة.»
+
+8. **Average daily sales — متوسط المبيعات اليومي**
+   - Required formula: `إجمالي المبيعات ÷ عدد أيام التشغيل الفعلية`
+   - Required sources: sales revenue/records and an actual operating-days record/calendar.
+   - Availability of the required indicator: **غير متاح** — the system records no actual operating days, open/closed business days, or attendance; sales dates are not operating days.
+   - Explanation: «يقيس متوسط قيمة المبيعات اليومية استناداً إلى أيام التشغيل الفعلية. لا يتوفر في النظام سجل لأيام التشغيل الفعلية.»
+   - Warning: «المؤشر الرسمي غير متاح لعدم وجود سجل لأيام التشغيل الفعلية. لا تُستخدم أيام المبيعات المسجلة كبديل معتمد لأن أيام العمل التي لم تُسجل فيها مبيعات قد تغيب عن الحساب.»
+   - **Auxiliary proxy, clearly separated and never the official indicator:** formula `إجمالي المبيعات لنشاط البيع ÷ عدد تواريخ البيع الفريدة التي تحتوي مبيعات نشطة`; source active `sales` records and `sale_date`, reconciled to 401; available when sales > 0 and at least one distinct recorded sale date. Label: **متوسط المبيعات لكل يوم بيع مسجل — مؤشر مساعد غير معتمد**. Warning: «ليس عدد أيام التشغيل الفعلية؛ الأيام التي لا توجد فيها مبيعات مسجلة لا تظهر، وقد يبالغ المتوسط إذا كانت هناك أيام عمل بلا مبيعات أو مبيعات غير مسجلة.»
+
+### Ratio availability summary
+
+| Indicator | Status |
+|---|---|
+| Sales growth | Calculated only with comparable closed/full years and prior 401 > 0 |
+| Gross profit margin | Calculated only with 401 > 0 and recorded 501 > 0; COGS warning |
+| Net profit margin | Calculated only with 401 > 0 and recorded 501 > 0; COGS/402 warning |
+| Operating expense ratio | Calculated with 401 > 0; composition warning |
+| Owner withdrawals ratio | Calculated only with positive net profit; COGS/withdrawals warning |
+| Current ratio | **غير متاح** — missing current/non-current classification and maturities |
+| Inventory turnover | **غير متاح** if average book inventory ≤ 0 or recorded 501 = 0; otherwise limited-accuracy result |
+| Average daily sales | **غير متاح** for actual operating days; auxiliary proxy shown separately with warning |
+
+## Migrations and scope guardrails
+
+- No new database migrations are required for any report, ratio, or cash-flow correction.
+- No customer management, production/recipe, stocktake, or bank module is added.
+- No new fiscal-year closing blockers are introduced; closing eligibility and `close_fiscal_year` behavior remain unchanged.
+- Checklist reconciliation and COGS issues remain warnings only unless separately approved later.
+- Existing records, closing journals, locks, and historical reports are preserved.
+- All user-facing report titles, labels, formulas, explanations, and warnings are Arabic RTL.
+
+## Six-phase implementation sequence
+
+| Phase | Updated scope | Tests / exit condition |
+|---|---|---|
+| **Phase 1** | Reporting foundation; shared P&L calculator; corrected P&L (401 − 501 gross; 402 below); Financial Position; Opening Balances; warnings/report envelope; annual registry and read commands/permissions skeleton | Core tests for P&L gross/support separation, FP current-result presentation, opening ties, permissions, Arabic labels; full suite green |
+| **Phase 2** | Annual Trial Balance; General Ledger; Statement of Changes in Equity; **corrected Annual Cash Flow Statement** with actual flows separated from cash-session adjustments and physical/derived cash reconciliation | Statement tests including cash-flow classification, opening/actual/adjustments/closing reconciliation, physical count/derived bridge, closed-year P&L visibility; full suite green |
+| **Phase 3** | **Book** year-end inventory valuation (not physical); AR report with three separated sections and no customer-balance claims; AP/debts as-of with dated payments and aging; annual Cash Reconciliation Summary | Tests for inventory 104 reconciliation without physical claim, AR dated settlements and no customer aging, AP dated payments vs current remaining balance, cash coverage/method counts; full suite green |
+| **Phase 4** | Anomaly Review; Year-End Checklist (warnings only, reusing preview); **Annual Financial Ratios** core calculator and all eight indicators including unavailable states and auxiliary proxy | Tests for every ratio formula, denominator/availability guards, current ratio unavailable, actual operating days unavailable, COGS warnings, checklist does not change close eligibility; full suite green |
+| **Phase 5** | Annual performance reports: Sales, Expense, Purchases, Wastage, Monthly Financial Trend, with monthly/item/supplier/reason analyses and ledger reconciliations | Tests for aggregations, monthly sums, no double counting of COGS/purchases/wastage/expenses, source reconciliations, warnings; full suite green |
+| **Phase 6** | Annual package UI: Reports tabs, summary page including **المؤشرات المالية السنوية**, standalone ratios report, report viewer, charts, fiscal-year selector, Arabic RTL, CSV/print, Fiscal Years checklist integration, comparatives, docs, final verification | Vite/browser RTL and print/CSV verification; build web; full test suite; closing/historical regression checks; all files and formulas reported |
+
+No phase is bypassed. Each phase must pass its focused tests, the complete suite, and fiscal-year closing/historical-report checks before the next phase starts.
+
+## Test changes
+
+1. **P&L tests:** gross profit uses only 401 − 501; 402 separate below gross profit; loans/capital/support are not sales; closed-year P&L remains visible and excludes `year_end_close`.
+2. **Cash flow tests:** actual operating/investing/financing totals exclude all `cash_session` journals; shortage/overage adjustments appear only in the reconciliation-adjustment section; opening ledger cash + net actual flows + net adjustments = closing ledger cash; last physical count bridge equals closing ledger with residual check; derived closing shown separately and never as counted cash; no-count case handled without a fabricated physical balance; 102 Bank memo/warning tested; existing detailed `cash_flow` report remains valid and clearly distinguished.
+3. **Inventory valuation tests:** historical values reconstructed from movements, not current `inventory_items`; 104 reconciliation labelled book-to-book only; report never presents book value as physically verified; current inventory report remains separate.
+4. **AR tests:** ledger 103/1031, credit-sales records, and recoverable advances in separate sections; credit sales not presented or aged as confirmed outstanding customer balances; historical recoverable advance outstanding uses settlements dated up to year-end, not current `settled_amount`; required Arabic disclosure present.
+5. **AP and cash reconciliation tests:** AP as-of year-end uses original amount minus payments dated up to year-end, not current `remaining_balance`; aging due-date missing warning present; cash summary separates sessions, adjustments, unclosed/absorbed days, and derived sessions.
+6. **Ratio tests:** every ratio returns formula, sources, result/unavailable state, explanation, and warning; sales growth unavailable for missing, open, or partial comparative years and zero prior revenue; gross/net margin unavailable when 401 > 0 and 501 = 0; operating expense ratio includes 502–514 excluding 501 and uses 401 only in the denominator; owner withdrawals ratio excludes recoverable advances and is unavailable when net profit ≤ 0; current ratio always unavailable with explicit reason; inventory turnover unavailable when average inventory ≤ 0 or 501 = 0; actual-operating-day average daily sales unavailable while auxiliary proxy is separate and never substituted; no division by zero anywhere.
+7. **Closing and migration regression tests:** closing preview/close unchanged; no new blockers from checklist/reconciliation warnings; no schema migration added and existing legacy migration tests stay green; existing 105 tests continue to pass, updating only expectations intentionally changed by corrected presentation.
+8. **UI/export verification:** Arabic RTL labels, charts, unavailable states; CSV includes all sections, Arabic headers, BOM, exact decimal NIS, warnings, and ratio unavailable reasons; print layout separates actual cash flows from reconciliation adjustments and ratios from notes; build web and full suite pass.
+
+## Relevant files
+
+- `src-core/services/reports.js`: existing 17 reports, P&L/Financial Position/cash reconciliation/report CSV logic.
+- `src-core/accounting/journal.js`: ledger, trial balance, period trial balance, journal helpers.
+- `src-core/services/fiscal-years.js`: fiscal-year ranges, closing preview/close, opening balances.
+- `src-core/services/cash.js`: cash preview, cash sessions, unclosed-day detection, difference journals.
+- `src-core/index.js`: command dispatch and system API registration.
+- `src-core/auth/permissions.js`: read-only/owner command permissions.
+- `src-core/db/schema.sql`: existing schema; no migration planned.
+- `src/views/ReportsView.vue`: periodic report UI; must host annual package tab.
+- `src/views/FiscalYearsView.vue`: closing review modal; must integrate checklist summary/detail.
+- `src/utils/reportUtils.js`: report display formatting and CSV export.
+- `src/utils/print.js`: isolated print flow.
+- `src/i18n/ar.js`: Arabic report labels/messages.
+- `src/style.css`: report and print styles.
+- `tests/fiscal-years.test.mjs`: closing and historical-report regression coverage.
+- `tests/cash-reports.test.mjs`: existing report, cash, CSV coverage.
