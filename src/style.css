@@ -3969,6 +3969,140 @@ input[type="radio"] {
   font-weight: 700;
 }
 
+/* Saved analyses table — card-style rows */
+.pricing-saved-card {
+  overflow: hidden;
+}
+
+.pricing-saved-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pricing-saved-head .card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.pricing-count-badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--olive-200);
+  background: var(--olive-100);
+  color: var(--olive-800);
+  font-weight: 700;
+}
+
+.pricing-saved-body {
+  padding: 0;
+}
+
+.pricing-saved-table {
+  padding: 2px 14px 12px;
+}
+
+.pricing-saved-table .data-table {
+  border-collapse: separate;
+  border-spacing: 0 10px;
+}
+
+.pricing-saved-table .data-table thead th {
+  position: static;
+  padding: 6px 12px 2px;
+  background: transparent;
+  border-bottom: none;
+  color: var(--olive-700);
+  font-size: 0.78rem;
+  letter-spacing: 0.1px;
+}
+
+.pricing-saved-table .data-table tbody td {
+  padding: 12px;
+  background: #ffffff;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  transition: background-color 0.15s ease;
+}
+
+.pricing-saved-table .data-table tbody td:first-child {
+  border-right: 4px solid var(--pricing-level-color, var(--olive-500));
+  border-top-right-radius: 14px;
+  border-bottom-right-radius: 14px;
+}
+
+.pricing-saved-table .data-table tbody td:last-child {
+  border-left: 1px solid var(--border);
+  border-top-left-radius: 14px;
+  border-bottom-left-radius: 14px;
+}
+
+.pricing-saved-table .data-table tbody tr.pricing-row-green {
+  --pricing-level-color: var(--success-text);
+}
+
+.pricing-saved-table .data-table tbody tr.pricing-row-yellow {
+  --pricing-level-color: var(--warning-text);
+}
+
+.pricing-saved-table .data-table tbody tr.pricing-row-red {
+  --pricing-level-color: var(--danger-text);
+}
+
+.pricing-saved-table .data-table tbody tr:hover > td {
+  background: #fbfdf8;
+}
+
+.pricing-product-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pricing-product-avatar {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  border: 1px solid var(--olive-200);
+  background: var(--olive-50);
+  color: var(--olive-800);
+  font-size: 0.95rem;
+  font-weight: 800;
+}
+
+.pricing-avatar-green {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  color: var(--success-text);
+}
+
+.pricing-avatar-yellow {
+  background: var(--warning-bg);
+  border-color: var(--warning-border);
+  color: var(--warning-text);
+}
+
+.pricing-avatar-red {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.pricing-product-name {
+  font-weight: 800;
+  color: var(--olive-950);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .pricing-ingredient-list {
   display: flex;
   flex-wrap: wrap;
@@ -3979,12 +4113,169 @@ input[type="radio"] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  padding: 4px 8px;
+  border-radius: 9px;
+  border: 1px solid var(--olive-200);
+  background: var(--olive-50);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.pricing-ingredient-chip:hover {
+  background: #ffffff;
+  border-color: var(--olive-500);
+}
+
+.pricing-ingredient-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--olive-500);
+}
+
+.pricing-dot-green {
+  background: var(--success-text);
+}
+
+.pricing-dot-yellow {
+  background: var(--warning-text);
+}
+
+.pricing-dot-red {
+  background: var(--danger-text);
+}
+
+.pricing-ingredient-main {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.pricing-ingredient-name {
+  font-weight: 700;
+  color: var(--olive-900);
+}
+
+.pricing-ingredient-qty {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.pricing-ingredient-cost {
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--olive-100);
+  background: #ffffff;
+  color: var(--olive-800);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.pricing-piece-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 3px 9px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--surface-cream);
+  border: 1px solid var(--olive-200);
+  background: var(--olive-50);
+  color: var(--olive-800);
   font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.pricing-num-cell {
+  font-weight: 700;
+  color: var(--olive-950);
+  font-variant-numeric: tabular-nums;
+}
+
+.pricing-chip-strong {
+  gap: 6px;
+  padding: 4px 10px;
+  font-weight: 800;
+}
+
+.pricing-chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.pricing-profit-value {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.pricing-profit-value.is-positive {
+  color: var(--success-text);
+}
+
+.pricing-profit-value.is-negative {
+  color: var(--danger-text);
+}
+
+.pricing-margin-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.pricing-margin-badge.is-positive {
+  background: var(--success-bg);
+  border-color: var(--success-border);
+  color: var(--success-text);
+}
+
+.pricing-margin-badge.is-negative {
+  background: var(--danger-bg);
+  border-color: var(--danger-border);
+  color: var(--danger-text);
+}
+
+.pricing-date-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
   white-space: nowrap;
+}
+
+.pricing-row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.pricing-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  font-size: 0.77rem;
+  font-weight: 600;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pricing-action-btn:hover {
+  background: var(--olive-50);
+}
+
+.pricing-action-btn.btn-danger-outline:hover {
+  background: var(--danger-bg);
 }
 
 .pricing-summary {
@@ -4043,5 +4334,21 @@ input[type="radio"] {
   .pricing-ingredient-row,
   .pricing-summary-grid {
     grid-template-columns: 1fr;
+  }
+
+  .pricing-saved-table {
+    padding: 2px 8px 10px;
+  }
+}
+
+@media print {
+  .pricing-saved-table .data-table {
+    border-collapse: collapse !important;
+    border-spacing: 0 !important;
+  }
+
+  .pricing-saved-table .data-table tbody td:first-child,
+  .pricing-saved-table .data-table tbody td:last-child {
+    border-radius: 0 !important;
   }
 }

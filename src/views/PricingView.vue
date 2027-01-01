@@ -105,19 +105,19 @@ const levelLabels = {
 
 const columns = computed(() => {
   const base = [
-    { key: 'product_name', label: ar.fields.productName },
-    { key: 'ingredients', label: ar.pricingView.ingredientsColumn },
-    { key: 'selling_price_agorots', label: ar.pricingView.sellingPriceShort, type: 'money' },
-    { key: 'batch_yield', label: ar.pricingView.columnYield, align: 'center', width: '90px' },
+    { key: 'product_name', label: ar.fields.productName, width: '170px', minWidth: '170px' },
+    { key: 'ingredients', label: ar.pricingView.ingredientsColumn, minWidth: '220px' },
+    { key: 'selling_price_agorots', label: ar.pricingView.sellingPriceShort, type: 'money', width: '92px' },
+    { key: 'batch_yield', label: ar.pricingView.columnYield, align: 'center', width: '96px' },
     { key: 'material_cost_per_piece', label: ar.pricingView.columnMaterialPerPiece, align: 'center', width: '130px' },
-    { key: 'material_cost_percentage', label: ar.pricingView.percentageColumn, align: 'center', width: '120px' },
+    { key: 'material_cost_percentage', label: ar.pricingView.percentageColumn, align: 'center', width: '112px' },
     { key: 'total_cost_per_piece', label: ar.pricingView.columnTotalCost, align: 'center', width: '120px' },
-    { key: 'profit_per_piece', label: ar.pricingView.columnProfit, align: 'center', width: '120px' },
-    { key: 'profit_margin_percentage', label: ar.pricingView.columnProfitMargin, align: 'center', width: '100px' },
-    { key: 'created_at', label: ar.pricingView.savedAt, type: 'date', width: '120px' },
+    { key: 'profit_per_piece', label: ar.pricingView.columnProfit, align: 'center', width: '112px' },
+    { key: 'profit_margin_percentage', label: ar.pricingView.columnProfitMargin, align: 'center', width: '104px' },
+    { key: 'created_at', label: ar.pricingView.savedAt, type: 'date', width: '116px' },
   ];
   if (canWrite.value) {
-    base.push({ key: 'actions', label: ar.fields.actions, align: 'center', width: '190px' });
+    base.push({ key: 'actions', label: ar.fields.actions, align: 'center', width: '180px' });
   }
   return base;
 });
@@ -221,10 +221,15 @@ function unitLabel(key) {
   return ar.pricingView.units[key] || key || '';
 }
 
-function ingredientLineText(item) {
-  const unit = item.unit ? unitLabel(item.unit) : '';
-  const quantity = item.unit ? `${item.quantity} ${unit}`.trim() : (item.quantity || '');
-  return `${item.name}${quantity ? ` (${quantity})` : ''}`;
+function ingredientQuantityLabel(item) {
+  if (!item.unit) return item.quantity || '';
+  const unit = unitLabel(item.unit);
+  return `${item.quantity} ${unit}`.trim();
+}
+
+function productInitial(name) {
+  const text = String(name ?? '').trim();
+  return text ? text.charAt(0) : '•';
 }
 
 function formatNis(value, digits = 2) {
@@ -234,7 +239,11 @@ function formatNis(value, digits = 2) {
 async function loadRows() {
   loading.value = true;
   try {
-    rows.value = await call('list_pricing_analyses');
+    const list = await call('list_pricing_analyses');
+    rows.value = list.map((row) => ({
+      ...row,
+      _rowClass: `pricing-row-${row.level || 'green'}`,
+    }));
   } catch (err) {
     notifyError(err);
   } finally {
@@ -605,67 +614,109 @@ onMounted(loadRows);
       </form>
     </div>
 
-    <div class="card">
-      <div class="card-header">
-        <h3 class="card-title">{{ ar.pricingView.savedTitle }}</h3>
-        <span class="badge">{{ ar.pricingView.savedCount }}: {{ formatNumber(rows.length, 0) }}</span>
+    <div class="card pricing-saved-card">
+      <div class="card-header pricing-saved-head">
+        <h3 class="card-title">
+          <Icon name="pricing" :size="18" />
+          <span>{{ ar.pricingView.savedTitle }}</span>
+        </h3>
+        <span class="badge pricing-count-badge">
+          {{ ar.pricingView.savedCount }}: {{ formatNumber(rows.length, 0) }}
+        </span>
       </div>
-      <div class="card-body card-body-flush">
-        <DataTable
-          :columns="columns"
-          :rows="rows"
-          :loading="loading"
-          :empty-text="ar.pricingView.savedEmpty"
-        >
-          <template #cell-ingredients="{ row }">
-            <div v-if="row.ingredients?.length" class="pricing-ingredient-list">
-              <span v-for="(ing, idx) in row.ingredients" :key="idx" class="pricing-ingredient-chip">
-                <span>{{ ingredientLineText(ing) }}</span>
-                <span class="num" dir="ltr">{{ formatNis(ing.cost_units / MATERIAL_UNITS_PER_NIS, 5) }}</span>
+      <div class="card-body card-body-flush pricing-saved-body">
+        <div class="pricing-saved-table">
+          <DataTable
+            :columns="columns"
+            :rows="rows"
+            :loading="loading"
+            :empty-text="ar.pricingView.savedEmpty"
+          >
+            <template #cell-product_name="{ row }">
+              <div class="pricing-product-cell">
+                <span class="pricing-product-avatar" :class="`pricing-avatar-${row.level}`">
+                  {{ productInitial(row.product_name) }}
+                </span>
+                <span class="pricing-product-name">{{ row.product_name }}</span>
+              </div>
+            </template>
+            <template #cell-ingredients="{ row }">
+              <div v-if="row.ingredients?.length" class="pricing-ingredient-list">
+                <span v-for="(ing, idx) in row.ingredients" :key="idx" class="pricing-ingredient-chip">
+                  <span class="pricing-ingredient-dot" :class="`pricing-dot-${row.level}`" />
+                  <span class="pricing-ingredient-main">
+                    <span class="pricing-ingredient-name">{{ ing.name }}</span>
+                    <span v-if="ingredientQuantityLabel(ing)" class="pricing-ingredient-qty">
+                      {{ ingredientQuantityLabel(ing) }}
+                    </span>
+                  </span>
+                  <span class="pricing-ingredient-cost num" dir="ltr">
+                    {{ formatNis(ing.cost_units / MATERIAL_UNITS_PER_NIS, 5) }}
+                  </span>
+                </span>
+              </div>
+              <span v-else class="text-muted">{{ ar.pricingView.noIngredients }}</span>
+            </template>
+            <template #cell-batch_yield="{ row }">
+              <span class="pricing-piece-badge">
+                <span class="num" dir="ltr">{{ formatNumber(row.batch_yield, 0) }}</span>
+                <span>{{ ar.pricingView.units.piece }}</span>
               </span>
-            </div>
-            <span v-else class="text-muted">{{ ar.pricingView.noIngredients }}</span>
-          </template>
-          <template #cell-batch_yield="{ row }">
-            <span class="num" dir="ltr">{{ formatNumber(row.batch_yield, 0) }}</span>
-          </template>
-          <template #cell-material_cost_per_piece="{ row }">
-            <span class="num" dir="ltr">{{ formatNis(row.material_cost_per_piece, 5) }}</span>
-          </template>
-          <template #cell-material_cost_percentage="{ row }">
-            <span class="pricing-chip" :class="`pricing-chip-${row.level}`" dir="ltr">
-              {{ formatNumber(row.material_cost_percentage, 2) }}%
-            </span>
-          </template>
-          <template #cell-total_cost_per_piece="{ row }">
-            <span class="num" dir="ltr">{{ formatNis(row.total_cost_per_piece, 5) }}</span>
-          </template>
-          <template #cell-profit_per_piece="{ row }">
-            <span class="num" :class="{ 'text-danger': row.profit_per_piece < 0 }" dir="ltr">
-              {{ formatNis(row.profit_per_piece, 2) }}
-            </span>
-          </template>
-          <template #cell-profit_margin_percentage="{ row }">
-            <span class="num" :class="{ 'text-danger': row.profit_margin_percentage < 0 }" dir="ltr">
-              {{ formatNumber(row.profit_margin_percentage, 2) }}%
-            </span>
-          </template>
-          <template #cell-created_at="{ row }">
-            {{ formatDate(row.created_at) }}
-          </template>
-          <template #cell-actions="{ row }">
-            <div class="row-actions no-print">
-              <button type="button" class="btn btn-xs btn-outline" @click="startEdit(row)">
-                <Icon name="edit" :size="14" />
-                <span>{{ ar.pricingView.editAnalysis }}</span>
-              </button>
-              <button type="button" class="btn btn-xs btn-danger-outline" @click="deleteTarget = row">
-                <Icon name="trash" :size="14" />
-                <span>{{ ar.pricingView.deleteAnalysis }}</span>
-              </button>
-            </div>
-          </template>
-        </DataTable>
+            </template>
+            <template #cell-material_cost_per_piece="{ row }">
+              <span class="pricing-num-cell num" dir="ltr">{{ formatNis(row.material_cost_per_piece, 5) }}</span>
+            </template>
+            <template #cell-material_cost_percentage="{ row }">
+              <span class="pricing-chip pricing-chip-strong" :class="`pricing-chip-${row.level}`" dir="ltr">
+                <span class="pricing-chip-dot" aria-hidden="true" />
+                {{ formatNumber(row.material_cost_percentage, 2) }}%
+              </span>
+            </template>
+            <template #cell-total_cost_per_piece="{ row }">
+              <span class="pricing-num-cell num" dir="ltr">{{ formatNis(row.total_cost_per_piece, 5) }}</span>
+            </template>
+            <template #cell-profit_per_piece="{ row }">
+              <span
+                class="pricing-profit-value num"
+                :class="row.profit_per_piece < 0 ? 'is-negative' : 'is-positive'"
+                dir="ltr"
+              >
+                {{ formatNis(row.profit_per_piece, 2) }}
+              </span>
+            </template>
+            <template #cell-profit_margin_percentage="{ row }">
+              <span
+                class="pricing-margin-badge num"
+                :class="row.profit_margin_percentage < 0 ? 'is-negative' : 'is-positive'"
+                dir="ltr"
+              >
+                {{ formatNumber(row.profit_margin_percentage, 2) }}%
+              </span>
+            </template>
+            <template #cell-created_at="{ row }">
+              <span class="pricing-date-cell">
+                <Icon name="calendar" :size="14" />
+                <span>{{ formatDate(row.created_at) }}</span>
+              </span>
+            </template>
+            <template #cell-actions="{ row }">
+              <div class="row-actions pricing-row-actions no-print">
+                <button type="button" class="btn btn-xs btn-outline pricing-action-btn" @click="startEdit(row)">
+                  <Icon name="edit" :size="14" />
+                  <span>{{ ar.pricingView.editAnalysis }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-xs btn-danger-outline pricing-action-btn"
+                  @click="deleteTarget = row"
+                >
+                  <Icon name="trash" :size="14" />
+                  <span>{{ ar.pricingView.deleteAnalysis }}</span>
+                </button>
+              </div>
+            </template>
+          </DataTable>
+        </div>
       </div>
     </div>
 
