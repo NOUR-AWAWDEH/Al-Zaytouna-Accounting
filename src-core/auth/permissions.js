@@ -17,11 +17,13 @@ const OWNER_ONLY = new Set([
   'list_process_log', 'get_process_log', 'clear_process_log',
   'list_users', 'create_user', 'update_user', 'revoke_user_sessions',
   'list_auth_audit', 'clear_auth_audit',
+  'close_fiscal_year',
 ]);
 
 const READ_ONLY = new Set([
   'health', 'get_dashboard', 'get_accounts', 'get_trial_balance',
   'get_journal', 'get_public_settings',
+  'list_fiscal_years', 'get_fiscal_year_close_preview', 'get_fiscal_year_opening_balances',
   'get_report_list', 'get_report', 'get_all_reports',
 ]);
 
@@ -85,5 +87,6 @@ export function visiblePermissions(role) {
     canViewSecurityAudit: role === ROLE.OWNER,
     canWriteAccounting: role === ROLE.OWNER || role === ROLE.ACCOUNTANT,
     canCloseCash: role === ROLE.OWNER || role === ROLE.ACCOUNTANT,
+    canCloseFiscalYear: role === ROLE.OWNER,
   };
 }

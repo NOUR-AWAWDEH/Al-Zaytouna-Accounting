@@ -10,6 +10,7 @@ import * as funding from './services/funding.js';
 import * as withdrawals from './services/withdrawals.js';
 import * as liabilities from './services/liabilities.js';
 import * as cash from './services/cash.js';
+import * as fiscalYears from './services/fiscal-years.js';
 import * as reports from './services/reports.js';
 import * as dashboard from './services/dashboard.js';
 import * as settings from './services/settings.js';
@@ -43,6 +44,7 @@ export function createSystem(dbPath) {
     getJournal: (filters) => settings.getJournalEntries(db, filters),
     addSubaccount: (data) => settings.addSubaccount(db, data),
     getTrialBalance: (asOfDate) => getTrialBalance(db, asOfDate),
+    getFiscalYearAsOfDate: (year) => fiscalYears.resolveFiscalYearRange(db, year).year_end,
     getCashBalance: (asOfDate) => getCashBalance(db, asOfDate),
     getRawBalance: (code, asOfDate) => getRawBalance(db, code, asOfDate),
 
@@ -109,6 +111,12 @@ export function createSystem(dbPath) {
     listCashMovements: (filters) => cash.listCashMovements(db, filters),
     getCashStatus: (date) => cash.getCashStatus(db, date),
 
+    // Fiscal years (annual close, separate from daily cash closing)
+    listFiscalYears: (options) => fiscalYears.listFiscalYears(db, options),
+    getFiscalYearClosePreview: (year, options) => fiscalYears.previewFiscalYearClose(db, year, options),
+    closeFiscalYear: (data, actorId, options) => fiscalYears.closeFiscalYear(db, data, actorId, options),
+    getFiscalYearOpeningBalances: (year) => fiscalYears.getFiscalYearOpeningBalances(db, year),
+
     // Reports
     REPORT_LIST: reports.REPORT_LIST,
     resolveDateRange: (options) => reports.resolveDateRange(options),
@@ -167,9 +175,13 @@ const COMMAND_MAP = Object.freeze({
   get_settings: (sys) => sys.getSettings(),
   get_public_settings: (sys) => sys.getPublicSettings(),
   update_settings: (sys, p) => sys.updateSettings(p),
-  get_accounts: (sys, p) => sys.getAccounts(p?.asOfDate),
+  get_accounts: (sys, p) => sys.getAccounts(
+    p?.asOfDate ?? (p?.fiscal_year ? sys.getFiscalYearAsOfDate(p.fiscal_year) : null),
+  ),
   get_journal: (sys, p) => sys.getJournal(p),
-  get_trial_balance: (sys, p) => sys.getTrialBalance(p?.asOfDate),
+  get_trial_balance: (sys, p) => sys.getTrialBalance(
+    p?.asOfDate ?? (p?.fiscal_year ? sys.getFiscalYearAsOfDate(p.fiscal_year) : null),
+  ),
   get_cash_balance: (sys, p) => sys.getCashBalance(p?.asOfDate),
   add_subaccount: (sys, p) => sys.addSubaccount(p),
 
@@ -223,6 +235,11 @@ const COMMAND_MAP = Object.freeze({
   list_cash_movements: (sys, p) => sys.listCashMovements(p),
   get_cash_status: (sys, p) => sys.getCashStatus(p?.date),
 
+  list_fiscal_years: (sys, p) => sys.listFiscalYears(p),
+  get_fiscal_year_close_preview: (sys, p) => sys.getFiscalYearClosePreview(p?.year),
+  close_fiscal_year: (sys, p, user) => sys.closeFiscalYear(p, user?.id),
+  get_fiscal_year_opening_balances: (sys, p) => sys.getFiscalYearOpeningBalances(p?.year),
+
   get_report_list: (sys) => sys.REPORT_LIST,
   get_report: (sys, p) => sys.getReport(p.key, p.options),
   get_all_reports: (sys, p) => sys.getAllReports(p),
@@ -257,7 +274,7 @@ const COMMAND_MAP = Object.freeze({
 // Commands that are useful as operational audit events even when they succeed.
 const AUDIT_SUCCESS_COMMANDS = new Set([
   'create_backup', 'restore_backup', 'run_scheduled_backup', 'set_auto_backup_enabled', 'clear_process_log',
-  'clear_auth_audit',
+  'clear_auth_audit', 'close_fiscal_year',
 ]);
 const SCHEDULED_BACKUP_INVOCATION = Symbol('scheduled-backup-invocation');
 

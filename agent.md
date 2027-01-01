@@ -41,6 +41,7 @@ The entire user interface must be in Arabic.
 - Forms and tables must be optimized for Arabic reading.
 - Do not display English technical terms in the user interface unless absolutely necessary.
 - Internal code, database table names, variable names, and programming documentation may remain in English.
+- **Agent communication language:** Respond in English in chat, plans, and technical explanations unless the user explicitly requests another language. Arabic is required for the application UI only (menus, labels, forms, tables, notifications, dialogs, reports, and other user-facing content).
 
 **Important:** Do not build an English interface with Arabic translations added afterward. Design the application in Arabic from the beginning, with RTL as its default layout. The final Windows application must open directly into a fully Arabic interface.
 

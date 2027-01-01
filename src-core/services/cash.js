@@ -1,6 +1,6 @@
 import { errors } from '../errors.js';
 import { assertValidDate, cashDifferenceLines, getCashBalance, postJournal } from '../accounting/journal.js';
-import { assertDateEditable, dateRangeFilter, lastClosedSessionDate, normalizeText } from './helpers.js';
+import { assertDateEditable, assertFiscalYearEditable, dateRangeFilter, lastClosedSessionDate, normalizeText } from './helpers.js';
 import { withTransaction } from '../db/connection.js';
 
 /** Non-negative integer amount in agorots (physical cash cannot be negative). */
@@ -141,6 +141,7 @@ export function closeCashSession(db, data = {}) {
   return withTransaction(db, () => {
     const preview = getCashPreview(db, sessionDate);
     if (preview.already_closed) throw errors.alreadyClosed(sessionDate);
+    assertFiscalYearEditable(db, sessionDate);
     const skipped = preview.skipped_unclosed_days ?? [];
     if (skipped.length > 0 && !allowSkippedDays) {
       throw errors.skippedUnclosedDays(skipped.map((d) => d.date));

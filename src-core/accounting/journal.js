@@ -146,6 +146,34 @@ export function getTrialBalance(db, asOfDate = null) {
   }));
 }
 
+/**
+ * Trial-balance style account activity restricted to a period [from, to].
+ * Used by period-bounded P&L and fiscal-year closing. Optionally excludes
+ * `year_end_close` entries so a closed year still reports its original
+ * revenue and expenses rather than zero after the closing transfer.
+ */
+export function getPeriodTrialBalance(db, from, to, { excludeYearEndClose = false } = {}) {
+  const params = [from, to];
+  const extra = excludeYearEndClose ? "AND je.reference_type <> 'year_end_close'" : '';
+  return db.prepare(`SELECT a.code, a.name_ar, a.name_en, a.type, a.parent_code,
+      COALESCE(SUM(t.debit), 0) AS total_debit,
+      COALESCE(SUM(t.credit), 0) AS total_credit
+    FROM accounts a
+    LEFT JOIN (
+      SELECT jl.account_code, jl.debit, jl.credit
+      FROM journal_entry_lines jl
+      JOIN journal_entries je ON je.id = jl.entry_id
+      WHERE je.is_voided = 0 AND je.entry_date >= ? AND je.entry_date <= ? ${extra}
+    ) t ON t.account_code = a.code
+    GROUP BY a.code
+    ORDER BY a.code`).all(...params).map((row) => ({
+    ...row,
+    total_debit: Number(row.total_debit),
+    total_credit: Number(row.total_credit),
+    balance: Number(row.total_debit) - Number(row.total_credit),
+  }));
+}
+
 /** Audits every active journal entry for balance integrity. */
 export function verifyAllJournalsBalanced(db) {
   const entries = db.prepare(`SELECT je.id, je.reference_type, je.reference_id,

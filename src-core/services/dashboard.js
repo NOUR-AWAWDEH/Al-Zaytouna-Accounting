@@ -1,4 +1,4 @@
-import { getCashBalance, getTrialBalance } from '../accounting/journal.js';
+import { getCashBalance, getPeriodTrialBalance } from '../accounting/journal.js';
 import { expensesSummary } from './expenses.js';
 import { fundingSummary } from './funding.js';
 import { liabilitiesSummary } from './liabilities.js';
@@ -7,6 +7,7 @@ import { salesSummary } from './sales.js';
 import { withdrawalsSummary } from './withdrawals.js';
 import { getCashStatus } from './cash.js';
 import { wastageSummary } from './wastage.js';
+import { getFiscalYearForDate, listFiscalYears } from './fiscal-years.js';
 
 function monthBounds(date) {
   const [y, m] = date.split('-').map(Number);
@@ -15,8 +16,8 @@ function monthBounds(date) {
   return { from: `${y}-${pad(m)}-01`, to: `${y}-${pad(m)}-${pad(lastDay)}` };
 }
 
-function profitAndLoss(db, toDate) {
-  const tb = getTrialBalance(db, toDate);
+function profitAndLoss(db, fromDate, toDate) {
+  const tb = getPeriodTrialBalance(db, fromDate, toDate, { excludeYearEndClose: true });
   const revenue = tb.filter((a) => a.type === 'revenue').reduce((s, a) => s - a.balance, 0);
   const expenses = tb.filter((a) => a.type === 'expense').reduce((s, a) => s + a.balance, 0);
   return { revenue, expenses, net: revenue - expenses, cogs: tb.find((a) => a.code === '501')?.balance ?? 0 };
@@ -25,6 +26,9 @@ function profitAndLoss(db, toDate) {
 /** All dashboard figures are computed directly from the SQLite database. */
 export function getDashboard(db, date = new Date().toISOString().slice(0, 10)) {
   const month = monthBounds(date);
+  const fiscalYear = getFiscalYearForDate(db, date);
+  const fiscalSummary = listFiscalYears(db);
+  const profitPeriodStart = fiscalYear?.year_start ?? `${date.slice(0, 4)}-01-01`;
   const todaySales = salesSummary(db, { from: date, to: date });
   const todayPurchases = purchasesSummary(db, { from: date, to: date });
   const todayExpenses = expensesSummary(db, { from: date, to: date });
@@ -83,8 +87,11 @@ export function getDashboard(db, date = new Date().toISOString().slice(0, 10)) {
     total_funding: fundingSummary(db).total,
     repayable_funding: fundingSummary(db).repayable_total,
     total_liabilities: liabilitiesSummary(db).remaining_balance,
-    profit_and_loss: profitAndLoss(db, date),
+    profit_and_loss: profitAndLoss(db, profitPeriodStart, date),
     current_month: currentMonth,
+    fiscal_year: fiscalYear,
+    current_fiscal_year: fiscalSummary.current_fiscal_year,
+    fiscal_years_pending_close: fiscalSummary.pending_close_years,
     profit_accuracy_note_ar: 'يُحتسب صافي الربح بعد تكلفة البضاعة المباعة المسجلة يدوياً من استهلاك المخزون؛ سجّل الاستهلاك من صفحة المشتريات لتحديث النتيجة.',
   };
 }

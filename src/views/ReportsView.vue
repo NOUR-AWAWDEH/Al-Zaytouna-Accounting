@@ -62,6 +62,8 @@ const range = ref({ preset: 'month', ...resolvePresetRange('month') });
 const rangeTouched = ref(false);
 const creditors = ref([]);
 const selectedCreditor = ref('');
+const fiscalYears = ref([]);
+const selectedFiscalYear = ref('');
 
 const loading = ref(false);
 const report = ref(null);
@@ -151,6 +153,15 @@ async function loadReportList() {
   }
 }
 
+async function loadFiscalYears() {
+  try {
+    const data = await call('list_fiscal_years', {});
+    fiscalYears.value = Array.isArray(data?.years) ? data.years : [];
+  } catch {
+    fiscalYears.value = [];
+  }
+}
+
 async function loadReport() {
   if (!range.value.from || !range.value.to || range.value.from > range.value.to) {
     notifyError(ar.messages.dateRangeInvalid);
@@ -165,6 +176,9 @@ async function loadReport() {
       to: range.value.to,
       range: { from: range.value.from, to: range.value.to },
     };
+    if (selectedFiscalYear.value) {
+      options.fiscal_year = Number(selectedFiscalYear.value);
+    }
     if (selectedKey.value === 'creditor_statement') {
       options.creditor_name = selectedCreditor.value;
     }
@@ -194,7 +208,20 @@ function onCreditorChange() {
 
 function onRangeChange(next) {
   rangeTouched.value = true;
+  selectedFiscalYear.value = '';
   range.value = next;
+  loadReport();
+}
+
+function onFiscalYearChange() {
+  if (!selectedFiscalYear.value) {
+    loadReport();
+    return;
+  }
+  const fy = fiscalYears.value.find((row) => String(row.year) === String(selectedFiscalYear.value));
+  if (!fy) return;
+  rangeTouched.value = true;
+  range.value = { preset: 'custom', from: fy.year_start, to: fy.year_end };
   loadReport();
 }
 
@@ -222,7 +249,7 @@ function exportCsv() {
 }
 
 onMounted(async () => {
-  await loadReportList();
+  await Promise.all([loadReportList(), loadFiscalYears()]);
   await loadReport();
 });
 </script>
@@ -264,6 +291,15 @@ onMounted(async () => {
         <div class="filters-between">
           <div class="filters-inline">
             <DateFilters :model-value="range" @update:model-value="range = $event" @change="onRangeChange" />
+            <label class="inline-field">
+              <span>{{ ar.reports.fiscalYear }}:</span>
+              <select v-model="selectedFiscalYear" @change="onFiscalYearChange">
+                <option value="">{{ ar.reports.allYears }}</option>
+                <option v-for="fy in fiscalYears" :key="fy.year" :value="String(fy.year)">
+                  {{ fy.year }} — {{ fy.status === 'closed' ? ar.fiscalYears.closedStatus : ar.fiscalYears.openStatus }}
+                </option>
+              </select>
+            </label>
             <label v-if="selectedKey === 'creditor_statement'" class="inline-field">
               <span>{{ ar.reports.selectCreditor }}:</span>
               <select v-model="selectedCreditor" @change="onCreditorChange">
@@ -306,6 +342,7 @@ onMounted(async () => {
         <h2 class="report-title">{{ report.title_ar || selectedMeta?.title_ar }}</h2>
         <div class="report-meta">
           <span>الفترة: من {{ formatDate(report.period?.from || range.from) }} إلى {{ formatDate(report.period?.to || range.to) }}</span>
+          <span v-if="report.fiscal_year">{{ ar.reports.fiscalYear }}: {{ report.fiscal_year }}</span>
           <span>{{ ar.reports.printDate }}: {{ formatDate(todayIso()) }}</span>
           <span>العملة: الشيكل ({{ ar.app.currencySymbol }})</span>
         </div>

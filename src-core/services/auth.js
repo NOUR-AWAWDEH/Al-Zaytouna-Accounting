@@ -36,14 +36,24 @@ function safeUser(row) {
 
 function audit(db, userId, eventType, success, status, messageAr, metadata = {}) {
   const safeMetadata = {};
-  for (const key of ['username', 'role', 'target_user_id', 'command']) {
+  for (const key of [
+    'username', 'role', 'target_user_id', 'command',
+    'fiscal_year', 'journal_entry_id', 'closing_entry_created',
+  ]) {
     const value = metadata[key];
-    if (typeof value === 'string' || typeof value === 'number') safeMetadata[key] = value;
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      safeMetadata[key] = value;
+    }
   }
   db.prepare(`INSERT INTO auth_audit_log
     (user_id, event_type, occurred_at, success, status, message_ar, metadata_json)
     VALUES (?, ?, ?, ?, ?, ?, ?)`)
     .run(userId ?? null, eventType, nowIso(), success ? 1 : 0, status, messageAr, JSON.stringify(safeMetadata));
+}
+
+/** Records a sanitized operational/security audit event from another service. */
+export function recordAuditEvent(db, userId, eventType, success, status, messageAr, metadata = {}) {
+  audit(db, userId, eventType, success, status, messageAr, metadata);
 }
 
 function publicAuthResult(db, user, now = Date.now()) {

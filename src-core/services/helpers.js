@@ -1,5 +1,6 @@
 import { AppError, errors } from '../errors.js';
 
+
 export function normalizeText(value) {
   return String(value ?? '').trim().replace(/\s+/g, ' ');
 }
@@ -24,10 +25,26 @@ export function lastClosedSessionDate(db) {
 }
 
 /**
+ * Prevents editing transactions inside a closed fiscal year. This lock is
+ * independent from the daily cash period lock and applies to every date on or
+ * before a closed year's end.
+ */
+export function assertFiscalYearEditable(db, date) {
+  const row = db.prepare(`SELECT year, year_end FROM fiscal_years
+    WHERE status = 'closed' AND year_end >= ?
+    ORDER BY year_end ASC LIMIT 1`).get(date);
+  if (row) {
+    throw errors.fiscalYearClosed(row.year, row.year_end);
+  }
+}
+
+/**
  * Prevents editing transactions inside an already reconciled/closed daily cash
- * period, which would invalidate the reconciliation.
+ * period or inside a closed fiscal year. Both locks are checked separately so
+ * the caller gets the most specific Arabic error.
  */
 export function assertDateEditable(db, date) {
+  assertFiscalYearEditable(db, date);
   const last = lastClosedSessionDate(db);
   if (last && date <= last) {
     throw new AppError('PERIOD_CLOSED', `يومية النقدية مقفلة حتى تاريخ ${last}؛ لا يمكن تعديل عمليات في هذه الفترة`);

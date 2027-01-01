@@ -26,6 +26,7 @@ export const ACCOUNTS = [
   { code: '302', name_ar: 'سحوبات المالك', name_en: 'Owner Drawings', type: 'equity', parent_code: null },
   { code: '3021', name_ar: 'سحوبات العائلة', name_en: 'Family Withdrawals', type: 'equity', parent_code: '302', is_subaccount: true },
   { code: '3022', name_ar: 'سحوبات أخرى', name_en: 'Other Withdrawals', type: 'equity', parent_code: '302', is_subaccount: true },
+  { code: '303', name_ar: 'أرباح سنوات سابقة', name_en: 'Retained Earnings', type: 'equity', parent_code: null },
 
   // Revenue
   { code: '401', name_ar: 'إيرادات المبيعات', name_en: 'Sales Revenue', type: 'revenue', parent_code: null },
@@ -71,6 +72,7 @@ export const CODE = Object.freeze({
   OWNER_DRAWINGS: '302',
   FAMILY_WITHDRAWALS: '3021',
   OTHER_WITHDRAWALS: '3022',
+  RETAINED_EARNINGS: '303',
   SALES_REVENUE: '401',
   OTHER_INCOME: '402',
   COGS: '501',

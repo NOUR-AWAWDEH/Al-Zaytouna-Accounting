@@ -17,6 +17,7 @@ import FundingView from './views/FundingView.vue';
 import WithdrawalsView from './views/WithdrawalsView.vue';
 import LiabilitiesView from './views/LiabilitiesView.vue';
 import CashView from './views/CashView.vue';
+import FiscalYearsView from './views/FiscalYearsView.vue';
 import ReportsView from './views/ReportsView.vue';
 import AccountsView from './views/AccountsView.vue';
 import SettingsView from './views/SettingsView.vue';
@@ -35,6 +36,7 @@ const VIEW_COMPONENTS = {
   withdrawals: WithdrawalsView,
   liabilities: LiabilitiesView,
   cash: CashView,
+  fiscalYears: FiscalYearsView,
   reports: ReportsView,
   accounts: AccountsView,
   settings: SettingsView,
@@ -51,9 +53,9 @@ const visibleModules = computed(() => {
   if (!authState.user) return [];
   if (authState.user.role === 'owner') return ar.nav.map((item) => item.key);
   if (authState.user.role === 'accountant') {
-    return ['dashboard', 'sales', 'purchases', 'wastage', 'expenses', 'funding', 'withdrawals', 'liabilities', 'cash', 'reports', 'accounts'];
+    return ['dashboard', 'sales', 'purchases', 'wastage', 'expenses', 'funding', 'withdrawals', 'liabilities', 'cash', 'fiscalYears', 'reports', 'accounts'];
   }
-  return ['dashboard', 'reports', 'accounts'];
+  return ['dashboard', 'fiscalYears', 'reports', 'accounts'];
 });
 const currentModule = computed(() => visibleModules.value.includes(appState.activeModule) ? appState.activeModule : 'dashboard');
 const currentView = computed(() => VIEW_COMPONENTS[currentModule.value] || DashboardView);
@@ -105,6 +107,17 @@ async function afterAuthentication() {
       }
     } catch {
       // Startup should remain usable if a non-critical cash status read fails.
+    }
+  }
+  if (authState.user?.role === 'owner') {
+    try {
+      const fiscal = await call('list_fiscal_years', {});
+      const pending = fiscal?.pending_close_years || [];
+      if (pending.length) {
+        notifyInfo(`${ar.fiscalYears.dashboardEligible}: ${pending.join('، ')}`);
+      }
+    } catch {
+      // Fiscal-year warning is non-critical during startup.
     }
   }
 }

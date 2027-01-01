@@ -1,7 +1,8 @@
-import { getCashBalance, getTrialBalance } from '../accounting/journal.js';
+import { getCashBalance, getPeriodTrialBalance, getTrialBalance } from '../accounting/journal.js';
 import { CODE, WASTAGE_CATEGORY_AR } from '../db/accounts.js';
 import { dateRangeFilter, normalizeText } from './helpers.js';
 import { creditorStatement } from './liabilities.js';
+import { resolveFiscalYearRange } from './fiscal-years.js';
 
 /** Resolves report date presets into {from, to} ISO dates. */
 export function resolveDateRange({ preset = 'today', from = null, to = null, today = new Date().toISOString().slice(0, 10) } = {}) {
@@ -73,8 +74,17 @@ const COL = {
 };
 
 export function generateReport(db, key, options = {}) {
-  const range = options.range ?? resolveDateRange(options);
-  const report = (...args) => ({ ...buildReport(...args), period: range, key });
+  const hasFiscalYear = options.fiscal_year !== undefined && options.fiscal_year !== null && options.fiscal_year !== '';
+  const fiscalYear = hasFiscalYear ? resolveFiscalYearRange(db, options.fiscal_year) : null;
+  const range = fiscalYear
+    ? { from: fiscalYear.year_start, to: fiscalYear.year_end }
+    : (options.range ?? resolveDateRange(options));
+  const report = (...args) => ({
+    ...buildReport(...args),
+    period: range,
+    key,
+    ...(fiscalYear ? { fiscal_year: fiscalYear.year } : {}),
+  });
   const salesRange = dateRangeFilter('sale_date', range);
   const purchaseRange = dateRangeFilter('purchase_date', range);
   const expenseRange = dateRangeFilter('expense_date', range);
@@ -286,7 +296,10 @@ export function generateReport(db, key, options = {}) {
         rows, { difference: sum(rows, 'difference') });
     }
     case 'profit_and_loss': {
-      const tb = getTrialBalance(db, range.to);
+      // Period-bounded result for the selected range/fiscal year. Excluding
+      // year_end_close keeps a closed year's original revenue/expenses visible
+      // instead of zeroing them after the transfer to retained earnings.
+      const tb = getPeriodTrialBalance(db, range.from, range.to, { excludeYearEndClose: true });
       const revenue = tb.filter((a) => a.type === 'revenue').map((a) => ({
         code: a.code, description: a.name_ar, amount: -a.balance,
       }));

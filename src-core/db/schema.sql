@@ -390,3 +390,31 @@ CREATE TABLE IF NOT EXISTS auth_audit_log (
 CREATE INDEX IF NOT EXISTS idx_auth_audit_time ON auth_audit_log(occurred_at, id);
 CREATE INDEX IF NOT EXISTS idx_auth_audit_user ON auth_audit_log(user_id, occurred_at);
 CREATE INDEX IF NOT EXISTS idx_auth_audit_event ON auth_audit_log(event_type, occurred_at);
+
+-- Fiscal years: one row per accounting year, with a separate annual close lock
+-- (independent from daily cash PERIOD_CLOSED). A closed year may have no
+-- closing journal when there was no revenue/expense activity.
+CREATE TABLE IF NOT EXISTS fiscal_years (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  year INTEGER NOT NULL UNIQUE CHECK (year BETWEEN 1900 AND 9999),
+  year_start TEXT NOT NULL,
+  year_end TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'closed')),
+  closed_at TEXT,
+  closed_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  closing_journal_entry_id INTEGER REFERENCES journal_entries(id) ON DELETE RESTRICT,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  CHECK (year_start <= year_end),
+  CHECK (status = 'open' OR closed_at IS NOT NULL),
+  CHECK (
+    status = 'closed' OR (
+      closed_at IS NULL AND closed_by_user_id IS NULL AND closing_journal_entry_id IS NULL
+    )
+  )
+);
+CREATE INDEX IF NOT EXISTS idx_fiscal_years_status ON fiscal_years(status, year_end);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_fiscal_year_closing_journal
+  ON fiscal_years(closing_journal_entry_id)
+  WHERE closing_journal_entry_id IS NOT NULL;

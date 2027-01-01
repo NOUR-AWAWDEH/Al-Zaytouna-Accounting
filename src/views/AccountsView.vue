@@ -26,6 +26,8 @@ const loadingJournal = ref(false);
 const savingSub = ref(false);
 
 const asOfDate = ref('');
+const selectedFiscalYear = ref('');
+const fiscalYears = ref([]);
 const accounts = ref([]);
 const journalEntries = ref([]);
 const health = ref(null);
@@ -131,10 +133,34 @@ const journalColumns = [
   { key: 'actions', label: ar.fields.actions, width: '130px', align: 'center' },
 ];
 
+async function loadFiscalYears() {
+  try {
+    const data = await call('list_fiscal_years', {});
+    fiscalYears.value = Array.isArray(data?.years) ? data.years : [];
+  } catch {
+    fiscalYears.value = [];
+  }
+}
+
+function onAsOfDateChange() {
+  selectedFiscalYear.value = '';
+  loadAccounts();
+}
+
+function onFiscalYearChange() {
+  if (!selectedFiscalYear.value) return;
+  const fy = fiscalYears.value.find((row) => String(row.year) === String(selectedFiscalYear.value));
+  if (!fy) return;
+  asOfDate.value = fy.year_end;
+  loadAccounts();
+}
+
 async function loadAccounts() {
   loadingAccounts.value = true;
   try {
-    const payload = asOfDate.value ? { asOfDate: asOfDate.value } : {};
+    const payload = selectedFiscalYear.value
+      ? { fiscal_year: Number(selectedFiscalYear.value) }
+      : (asOfDate.value ? { asOfDate: asOfDate.value } : {});
     const [accs, h] = await Promise.all([
       call('get_accounts', payload),
       call('health').catch(() => null),
@@ -233,6 +259,7 @@ function onTabChange(tab) {
 }
 
 onMounted(() => {
+  loadFiscalYears();
   loadAccounts();
   loadJournal();
 });
@@ -288,8 +315,17 @@ onMounted(() => {
 
         <div v-if="activeTab === 'accounts' || activeTab === 'trial'" class="filters-inline">
           <label class="inline-field">
+            <span>{{ ar.reports.fiscalYear }}</span>
+            <select v-model="selectedFiscalYear" @change="onFiscalYearChange">
+              <option value="">{{ ar.reports.allYears }}</option>
+              <option v-for="fy in fiscalYears" :key="fy.year" :value="String(fy.year)">
+                {{ fy.year }} — {{ fy.status === 'closed' ? ar.fiscalYears.closedStatus : ar.fiscalYears.openStatus }}
+              </option>
+            </select>
+          </label>
+          <label class="inline-field">
             <span>{{ ar.accountsView.asOfDate }}</span>
-            <input v-model="asOfDate" type="date" dir="ltr" :min="startDate" @change="loadAccounts" />
+            <input v-model="asOfDate" type="date" dir="ltr" :min="startDate" @change="onAsOfDateChange" />
           </label>
         </div>
       </div>

@@ -1127,5 +1127,83 @@ Root causes:
    Remove-Item -Recurse -Force src-tauri\target\release\nsis, src-tauri\target\release\wix -ErrorAction SilentlyContinue
    npm run build
    ```
-4. Rules to avoid it: never start two builds at once; do not run raw `tauri build` without `--bundles nsis` unless MSI is really needed; the NSIS step takes several minutes compressing the ~300 MB offline installer — that is normal, let it finish; the final installer is `src-tauri/target/release/bundle/nsis/Al-Zaytouna Accounting_1.0.0_x64-setup.exe`.
+4. Rules to avoid it: never start two builds at once; do not run raw `tauri build` without `--bundles nsis` unless MSI is really needed; the NSIS step takes several minutes compressing the ~300 MB offline installer - that is normal, let it finish; the final installer is `src-tauri/target/release/bundle/nsis/Al-Zaytouna Accounting_1.0.0_x64-setup.exe`.
 5. Other checks if the build still fails: confirm `cargo --version` works (or `%USERPROFILE%\.cargo\bin` exists), the Rust default toolchain is `x86_64-pc-windows-msvc` (`rustup show`), and the sidecar `src-tauri/binaries/node-x86_64-pc-windows-msvc.exe` exists.
+
+---
+
+# Completed Feature: Fiscal Year-End Closing (Completed 2027-01-01)
+
+## Goal
+
+Implemented a proper fiscal year-end closing system in the offline Arabic RTL accounting system (Vue 3 + Tauri + Node/SQLite). The owner can explicitly close a fiscal year, carry balance-sheet continuity forward correctly, prevent edits to closed fiscal years, and preserve all existing accounting data and rules.
+
+## Implemented direction
+
+- **Grounded in the existing codebase:** integrated with `accounting/journal.js`, services/helpers/cash/reports/dashboard, DB schema/connection/accounts, command dispatch/permissions/audit, and tests.
+- **Fiscal year:** default calendar year (Jan 1–Dec 31). Owner performs closing manually. Dashboard and startup warn when a prior fiscal year becomes eligible for closing. Respects existing `accounting_start_date` (a first partial year starts on that date).
+- **Owner-only action:** only role `المالك` may perform year-end closing; accountant/read-only may view fiscal years, closing preview, opening balances, and historical reports according to existing permissions. Enforcement is in the core, not UI only.
+- **Arabic RTL UI only:** all user-facing labels/messages/dialogs are Arabic (`إقفال السنة المالية`, `السنوات المالية`, `السنة المالية مغلقة`, `قيد إقفال السنة`, `الأرصدة الافتتاحية`, `صافي الربح`, `صافي الخسارة`, `أرباح سنوات سابقة`). A review screen is required before final confirmation.
+- **No silent accounting-rule changes:** no data deletion/replacement, no demo data, no cash/inventory quantity side effects, and the existing COGS reporting limitation remains explicitly documented.
+
+## Accounting design (implemented)
+
+1. **Closing journal entry (annual):** one balanced closing entry per fiscal year, posted atomically, with unique reference type `year_end_close` and `reference_id = year`. Duplicate closing is prevented by the fiscal-year status, the active journal uniqueness constraint, and service checks.
+2. **Accounts closed:** all revenue accounts (401 sales revenue and 402 non-repayable support/other income) and expense accounts (501–514) are closed into equity account **303 – أرباح سنوات سابقة (Retained Earnings)**. Net profit credits 303; net loss debits 303. Zero-activity years close without a synthetic journal.
+3. **Accounts carried forward:** balance-sheet accounts (101–106, 201–204, 301–303, including owner-drawings equity accounts) remain open/cumulative. Owner drawings remain separate from operating expenses.
+4. **No synthetic opening journal duplication:** no opening journal entries are posted. New-year opening balances are derived from cumulative balances through prior year end and exposed through `get_fiscal_year_opening_balances` and the `السنوات المالية` page.
+5. **Integrity constraints:** closing journal balances (debits = credits), inventory subledger equality with account 104 is preserved, and closing does not modify cash sessions/movements or inventory quantities.
+
+## Fiscal-year lock (implemented)
+
+- Separate **fiscal-year lock** in `fiscal_years` (independent from daily cash `PERIOD_CLOSED`).
+- `assertDateEditable` checks fiscal-year closure first and then daily cash restrictions. After closing 2026, normal writes dated <= 2026-12-31 are rejected with Arabic `FISCAL_YEAR_CLOSED`, while >= 2027-01-01 is allowed.
+- Narrow technical exception: only the annual `year_end_close` posting bypasses the daily-cash/fiscal lock path; it still enforces fiscal-year eligibility, chronological prior-year closure, unclosed-cash-day checks, and all other journal validations. `closeCashSession` also rejects new closes inside a closed fiscal year.
+
+## Daily cash interaction (implemented)
+
+- Before annual closing, unclosed cash-movement days are detected with the existing `getUnclosedCashDays` logic up to the fiscal year end.
+- The review screen lists those dates and blocks closing with Arabic `UNCLOSED_CASH_DAYS` until the owner resolves them through the existing daily cash workflow (actual/derived/combined). No unclosed day is silently absorbed and no daily cash session is auto-created.
+
+## Database and migration (implemented)
+
+- Added `fiscal_years` table in `src-core/db/schema.sql` with `id`, unique `year`, `year_start`, `year_end`, `status` (`open`/`closed`), `closed_at`, `closed_by_user_id`, `closing_journal_entry_id`, `notes`, `created_at`, `updated_at`; constraints enforce valid dates/status/closed-row consistency; indexes cover status/end and unique closing journal references.
+- Added account **303 – أرباح سنوات سابقة** to `src-core/db/accounts.js` seeding (`INSERT OR IGNORE`), so existing databases receive it safely.
+- Schema creation is additive and idempotent; existing accounting records are preserved (verified by migration test).
+
+## Reporting and UI (implemented)
+
+- Profit & Loss is period-bounded and supports the selected fiscal year (`options.fiscal_year` or the report fiscal-year selector). It excludes `year_end_close` entries so a closed year still shows its original revenue/expenses instead of zero.
+- Financial Position remains cumulative to the as-of date and includes retained-earnings account 303 and the equation check.
+- Trial Balance / Accounts supports fiscal-year or as-of-date selection.
+- Dashboard shows current and displayed fiscal-year status and warns when a prior fiscal year is eligible for closing, with a link to the new page.
+- Dedicated Arabic `السنوات المالية` page includes the year list, review modal, blockers, proposed closing journal, effect summary, final confirmation checkbox, and derived opening-balances view.
+- Historical closed years remain available for reporting. Reports page includes a fiscal-year selector in addition to custom date ranges.
+
+## Permissions, audit, and commands (implemented)
+
+- Core commands: `list_fiscal_years`, `get_fiscal_year_close_preview`, `close_fiscal_year`, `get_fiscal_year_opening_balances`; `get_report` / `get_accounts` / `get_trial_balance` accept fiscal-year selection.
+- `close_fiscal_year` is owner-only in the core permission catalog; all roles can view fiscal-year metadata, preview, and opening balances.
+- Successful closing is logged in `process_log` and written to `auth_audit_log` as `fiscal_year_closed` (safe metadata: year, journal id presence, who/when stored in `fiscal_years`).
+
+## Testing and acceptance criteria (verified)
+
+- Successful closing creates one balanced closing journal and marks the year closed; duplicate closing is rejected (`FISCAL_YEAR_ALREADY_CLOSED`).
+- Profit (`401`+`402` and expenses -> credit 303), loss (debit 303), and zero-activity no-journal cases are tested.
+- Historical transactions/edits/voids/cash closes are blocked after close; new-year transactions are allowed; prior open years must be closed chronologically.
+- Inventory subledger remains equal to account 104; no cash/inventory movement side effects.
+- Unclosed cash-day detection blocks closing and reports dates; year-end closing journal still posts on 12-31 when that daily cash session is closed.
+- Owner-only permissions, security audit, process log, and all-role viewing are tested.
+- Fiscal-year P&L, Financial Position, opening balances, dashboard status/warning, partial first year, and safe legacy migration are tested.
+- `tests/fiscal-years.test.mjs` covers 10 scenarios; `npm test` passes **105/105**, and `npm run build:web` succeeds.
+
+## Implemented design decisions
+
+1. Close **all revenue accounts (401 and 402)** and expenses 501–514 into 303.
+2. Account 303 Arabic name: `أرباح سنوات سابقة` (English: Retained Earnings).
+3. A partial first period after `accounting_start_date` is closable as the first fiscal year (year_start = accounting_start_date).
+4. Closing journal date is the fiscal `year_end`; the closing entry has only the narrow daily-cash-lock exception described above.
+5. Zero revenue/expense movement closes the year with no journal entry and a clear Arabic confirmation message.
+6. UI placement: dedicated `السنوات المالية` page in the sidebar.
+7. Reports include a fiscal-year selector in addition to custom date ranges.
+8. Post-close corrections are allowed only as new entries in an open future period; editing/voiding closed-year records is blocked.

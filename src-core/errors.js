@@ -27,4 +27,20 @@ export const errors = {
   paidLiability: () => new AppError('PAID_LIABILITY', 'لا يمكن تعديل أو إلغاء عملية مرتبطة بذمة تم سداد جزء منها'),
   unsettledWithdrawal: () => new AppError('UNSETTLED_WITHDRAWAL', 'لا يمكن تعديل أو إلغاء سلفة تم استرداد جزء منها'),
   invalidBackup: () => new AppError('INVALID_BACKUP', 'ملف النسخة الاحتياطية غير صالح أو تالف'),
+  fiscalYearClosed: (year, yearEnd) => new AppError(
+    'FISCAL_YEAR_CLOSED',
+    `السنة المالية ${year} مغلقة حتى تاريخ ${yearEnd}؛ لا يمكن إضافة أو تعديل أو إلغاء عمليات في سنة مالية مغلقة. استخدم فترة مالية مفتوحة لاحقة`,
+  ),
+  fiscalYearNotFound: (year) => new AppError('FISCAL_YEAR_NOT_FOUND', `السنة المالية ${year} غير معرفة أو تسبق تاريخ بداية المحاسبة`),
+  fiscalYearAlreadyClosed: (year) => new AppError('FISCAL_YEAR_ALREADY_CLOSED', `تم إقفال السنة المالية ${year} مسبقاً`),
+  fiscalYearNotEligible: (year) => new AppError('FISCAL_YEAR_NOT_ELIGIBLE', `لا يمكن إقفال السنة المالية ${year} قبل انتهاء تاريخها (${year}-12-31)`),
+  fiscalYearEarlierOpen: (years) => new AppError(
+    'EARLIER_FISCAL_YEAR_OPEN',
+    `يجب إقفال السنوات المالية الأقدم أولاً: ${years.join('، ')}`,
+  ),
+  fiscalYearUnclosedCash: (dates) => new AppError(
+    'UNCLOSED_CASH_DAYS',
+    `لا يمكن إقفال السنة المالية قبل إغلاق الأيام النقدية التالية: ${dates.join('، ')}. استخدم شاشة الإغلاق النقدي اليومي لإغلاقها أولاً`,
+  ),
+  fiscalYearInvalid: () => new AppError('INVALID_FISCAL_YEAR', 'السنة المالية غير صالحة'),
 };

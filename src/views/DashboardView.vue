@@ -54,6 +54,12 @@ function unclosedDatesText(days) {
   return (days || []).map((d) => formatDate(typeof d === 'string' ? d : d?.date)).filter(Boolean).join('، ');
 }
 
+const fiscalYearsPending = computed(() => data.value?.fiscal_years_pending_close || []);
+function fiscalStatusLabel(fy) {
+  if (!fy) return '';
+  return fy.status === 'closed' ? ar.fiscalYears.closedStatus : ar.fiscalYears.openStatus;
+}
+
 onMounted(loadDashboard);
 </script>
 
@@ -93,12 +99,37 @@ onMounted(loadDashboard);
           <strong>{{ ar.cash.unclosedTitle }}:</strong>
           <p>
             {{ ar.cash.dashboardUnclosed }} {{ formatDate(data.earliest_unclosed_cash_date) }}
-            ({{ data.unclosed_cash_count }}) — {{ unclosedDatesText(unclosedCashDays) }}
+            ({{ data.unclosed_cash_count }}) - {{ unclosedDatesText(unclosedCashDays) }}
           </p>
         </div>
         <button type="button" class="btn btn-sm btn-primary" @click="setActiveModule('cash')">
           {{ ar.cash.closeEarliestUnclosed }}
         </button>
+      </div>
+
+      <div v-if="fiscalYearsPending.length > 0" class="alert alert-warning no-print">
+        <Icon name="alert" :size="20" />
+        <div style="flex: 1">
+          <strong>{{ ar.fiscalYears.dashboardEligible }}:</strong>
+          <p>{{ fiscalYearsPending.join('، ') }}</p>
+        </div>
+        <button type="button" class="btn btn-sm btn-primary" @click="setActiveModule('fiscalYears')">
+          {{ ar.fiscalYears.dashboardGo }}
+        </button>
+      </div>
+
+      <div v-if="data.current_fiscal_year || data.fiscal_year" class="alert alert-info no-print">
+        <Icon name="calendar" :size="20" />
+        <div>
+          <p>
+            <strong>{{ ar.fiscalYears.currentFiscalYear }}:</strong>
+            {{ data.current_fiscal_year?.year }} — {{ fiscalStatusLabel(data.current_fiscal_year) }}
+            <span v-if="data.fiscal_year && data.fiscal_year.year !== data.current_fiscal_year?.year">
+              | <strong>{{ ar.fiscalYears.selectedFiscalYear }}:</strong>
+              {{ data.fiscal_year.year }} — {{ fiscalStatusLabel(data.fiscal_year) }}
+            </span>
+          </p>
+        </div>
       </div>
 
       <div v-if="data.profit_accuracy_note_ar" class="alert alert-warning">
