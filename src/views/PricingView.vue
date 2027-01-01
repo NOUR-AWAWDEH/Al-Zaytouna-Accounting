@@ -488,13 +488,20 @@ onMounted(loadRows);
                 </option>
               </select>
             </div>
-            <div class="form-field">
+            <div class="form-field pricing-line-cost-field">
               <label>{{ ar.pricingView.ingredientLineCost }}</label>
-              <div class="pricing-total-box pricing-line-cost">
-                <span v-if="ingredientSummary.lines[index]?.valid" class="num" dir="ltr">
-                  {{ formatNis(ingredientSummary.lines[index].lineUnits / MATERIAL_UNITS_PER_NIS, 5) }}
-                </span>
-                <span v-else>—</span>
+              <div
+                class="pricing-line-cost"
+                :class="{ 'is-empty': !ingredientSummary.lines[index]?.valid }"
+                aria-live="polite"
+              >
+                <template v-if="ingredientSummary.lines[index]?.valid">
+                  <span class="pricing-line-cost-value num" dir="ltr">
+                    {{ formatNumber(ingredientSummary.lines[index].lineUnits / MATERIAL_UNITS_PER_NIS, 5) }}
+                  </span>
+                  <span class="pricing-line-cost-currency" aria-hidden="true">{{ ar.app.currencySymbol }}</span>
+                </template>
+                <span v-else class="pricing-line-cost-empty">—</span>
               </div>
             </div>
             <div class="pricing-ingredient-actions">
