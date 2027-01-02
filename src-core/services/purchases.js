@@ -1,7 +1,7 @@
 import { CODE } from '../db/accounts.js';
 import { assertAmount, assertValidDate, postJournal, voidJournal } from '../accounting/journal.js';
 import { AppError, errors } from '../errors.js';
-import { assertDateEditable, dateRangeFilter, getRow, normalizeText } from './helpers.js';
+import { assertDateEditable, assertListLimit, dateRangeFilter, getRow, normalizeText } from './helpers.js';
 import { createLinkedLiability, voidLinkedLiability } from './liability-link.js';
 import { beginIdempotentCreate, recordIdempotency } from './idempotency.js';
 import { withTransaction } from '../db/connection.js';
@@ -10,6 +10,7 @@ function validateItems(items, declaredTotal = null) {
   if (!Array.isArray(items) || items.length === 0) {
     throw new AppError('EMPTY_ITEMS', 'يجب إضافة صنف واحد على الأقل إلى المشتريات');
   }
+  assertListLimit(items);
   const parsed = items.map((item) => {
     const name = normalizeText(item.item_name ?? item.itemName);
     if (!name) throw new AppError('INVALID_ITEM', 'اسم الصنف مطلوب');

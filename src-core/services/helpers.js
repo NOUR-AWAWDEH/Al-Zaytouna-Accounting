@@ -1,8 +1,17 @@
 import { AppError, errors } from '../errors.js';
 
+export const MAX_TEXT_LENGTH = 500;
+export const MAX_LIST_ITEMS = 200;
 
-export function normalizeText(value) {
-  return String(value ?? '').trim().replace(/\s+/g, ' ');
+export function normalizeText(value, maxLength = MAX_TEXT_LENGTH) {
+  const text = String(value ?? '').trim().replace(/\s+/g, ' ');
+  if (text.length > maxLength) throw errors.textTooLong(maxLength);
+  return text;
+}
+
+export function assertListLimit(list, maxItems = MAX_LIST_ITEMS) {
+  if (Array.isArray(list) && list.length > maxItems) throw errors.tooManyItems(maxItems);
+  return list;
 }
 
 /** Converts a NIS value (number or string, '.' or ',' decimal) to integer agorots. */

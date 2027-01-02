@@ -5,6 +5,7 @@
 // COGS (501), Inventory (104), or any real cost in the system.
 
 import { AppError } from '../errors.js';
+import { assertListLimit } from './helpers.js';
 
 export const MATERIAL_COST_GREEN_BELOW_PERCENT = 28;
 export const MATERIAL_COST_YELLOW_MAX_PERCENT = 35;
@@ -264,6 +265,7 @@ function normalizeIngredient(raw) {
 
 function normalizeIngredients(list) {
   if (!Array.isArray(list) || list.length === 0) throw pricingErrors.invalidIngredients();
+  assertListLimit(list);
   const ingredients = list.map(normalizeIngredient);
   const totalUnits = ingredients.reduce((sum, item) => sum + item.cost_units, 0);
   if (!Number.isSafeInteger(totalUnits)) throw pricingErrors.invalidIngredient();

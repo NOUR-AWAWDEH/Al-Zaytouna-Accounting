@@ -1,6 +1,6 @@
 import { openDatabase, getSetting, setSetting, withTransaction } from './db/connection.js';
 import { getCashBalance, getJournal, getRawBalance, getTrialBalance, verifyAllJournalsBalanced } from './accounting/journal.js';
-import { AppError } from './errors.js';
+import { AppError, errors } from './errors.js';
 import * as sales from './services/sales.js';
 import * as purchases from './services/purchases.js';
 import * as cogs from './services/cogs.js';
@@ -20,6 +20,8 @@ import * as settings from './services/settings.js';
 import * as backup from './services/backup.js';
 import * as autoBackup from './services/auto-backup.js';
 import * as processLog from './services/log.js';
+import * as moneyAudit from './services/money-audit.js';
+import { normalizeIdempotencyKey, idempotencyRequestHash } from './services/idempotency.js';
 import * as auth from './services/auth.js';
 import { commandPermissionGroups, roleCanRun } from './auth/permissions.js';
 
@@ -167,6 +169,10 @@ export function createSystem(dbPath) {
     clearProcessLog: () => processLog.clearProcessLog(db),
     logEvent: (event) => processLog.logEvent(db, event),
 
+    // Append-only money/stock change audit trail (who changed what)
+    recordMoneyChange: (entry) => moneyAudit.recordMoneyChange(db, entry),
+    listMoneyAudit: (filters) => moneyAudit.listMoneyAudit(db, filters),
+
     // Local authentication, user administration, and security audit.
     getAuthSetupStatus: () => auth.getAuthSetupStatus(db),
     createInitialOwner: (data) => auth.createInitialOwner(db, data),
@@ -290,6 +296,8 @@ const COMMAND_MAP = Object.freeze({
   get_process_log: (sys, p) => sys.listProcessLog(p),
   clear_process_log: (sys) => sys.clearProcessLog(),
 
+  list_money_audit: (sys, p) => sys.listMoneyAudit(p),
+
   auth_setup_status: (sys) => sys.getAuthSetupStatus(),
   auth_create_initial_owner: (sys, p) => sys.createInitialOwner(p),
   auth_login: (sys, p) => sys.authLogin(p),
@@ -317,25 +325,134 @@ const IDEMPOTENT_CREATE_COMMANDS = new Set([
   'create_expense', 'create_funding', 'create_asset', 'create_withdrawal',
   'settle_withdrawal', 'create_liability', 'record_liability_payment', 'close_cash_session',
 ]);
+// Every financial or stock mutation: each successful execution appends an
+// append-only money_audit_log row with the authenticated actor snapshot.
+const MONEY_CHANGE_COMMANDS = new Map([
+  ['create_sale', { type: 'sale', action: 'إنشاء عملية بيع' }],
+  ['update_sale', { type: 'sale', action: 'تعديل عملية بيع' }],
+  ['void_sale', { type: 'sale', action: 'إلغاء عملية بيع' }],
+  ['create_purchase', { type: 'purchase', action: 'إنشاء عملية شراء' }],
+  ['update_purchase', { type: 'purchase', action: 'تعديل عملية شراء' }],
+  ['void_purchase', { type: 'purchase', action: 'إلغاء عملية شراء' }],
+  ['create_cogs_entry', { type: 'cogs_consumption', action: 'تسجيل استهلاك مخزون (تكلفة البضاعة المباعة)' }],
+  ['void_cogs_entry', { type: 'cogs_consumption', action: 'إلغاء قيد استهلاك مخزون' }],
+  ['create_wastage_entry', { type: 'wastage', action: 'تسجيل هالك وفاقد' }],
+  ['void_wastage_entry', { type: 'wastage', action: 'إلغاء عملية هالك وفاقد' }],
+  ['create_expense', { type: 'expense', action: 'إنشاء مصروف' }],
+  ['update_expense', { type: 'expense', action: 'تعديل مصروف' }],
+  ['void_expense', { type: 'expense', action: 'إلغاء مصروف' }],
+  ['create_funding', { type: 'funding', action: 'تسجيل تمويل' }],
+  ['update_funding', { type: 'funding', action: 'تعديل تمويل' }],
+  ['void_funding', { type: 'funding', action: 'إلغاء تمويل' }],
+  ['create_asset', { type: 'asset', action: 'تسجيل أصل ثابت' }],
+  ['update_asset', { type: 'asset', action: 'تعديل أصل ثابت' }],
+  ['void_asset', { type: 'asset', action: 'إلغاء أصل ثابت' }],
+  ['create_withdrawal', { type: 'withdrawal', action: 'تسجيل سحب' }],
+  ['update_withdrawal', { type: 'withdrawal', action: 'تعديل سحب' }],
+  ['void_withdrawal', { type: 'withdrawal', action: 'إلغاء سحب' }],
+  ['settle_withdrawal', { type: 'withdrawal_settlement', action: 'تسجيل استرداد سلفة' }],
+  ['create_liability', { type: 'liability', action: 'تسجيل ذمة/دين' }],
+  ['update_liability', { type: 'liability', action: 'تعديل ذمة/دين' }],
+  ['void_liability', { type: 'liability', action: 'إلغاء ذمة/دين' }],
+  ['record_liability_payment', { type: 'liability_payment', action: 'تسجيل دفعة على ذمة' }],
+  ['void_liability_payment', { type: 'liability_payment', action: 'إلغاء دفعة على ذمة' }],
+  ['close_cash_session', { type: 'cash_session', action: 'إقفال اليومية النقدية' }],
+  ['close_fiscal_year', { type: 'fiscal_year', action: 'إقفال السنة المالية' }],
+  ['restore_backup', { type: 'backup', action: 'استعادة نسخة احتياطية' }],
+]);
+
+const MONEY_DETAIL_FIELDS = [
+  'sale_date', 'purchase_date', 'expense_date', 'funding_date', 'withdrawal_date',
+  'asset_date', 'debt_date', 'payment_date', 'waste_date', 'entry_date',
+  'session_date', 'settlement_date', 'due_date',
+  'amount', 'total_amount', 'total_cost', 'cost', 'original_amount',
+  'remaining_balance', 'settled_amount', 'expected_closing_balance',
+  'actual_closing_balance', 'difference', 'payment_method', 'category',
+  'closing_method', 'fiscal_year', 'is_voided',
+];
+
+const MAX_REQUEST_BYTES = 200000;
 const SCHEDULED_BACKUP_INVOCATION = Symbol('scheduled-backup-invocation');
 
 function errorDetails(error) {
+  const message = error instanceof Error ? error.message : String(error);
   return {
     code: error instanceof AppError ? error.code : 'INTERNAL_ERROR',
-    message: error instanceof Error ? error.message : String(error),
+    message: String(message).slice(0, 500),
+  };
+}
+
+function isIdempotentReplay(db, command, payload, actorId) {
+  if (!IDEMPOTENT_CREATE_COMMANDS.has(command)) return false;
+  let key;
+  try {
+    key = normalizeIdempotencyKey(payload);
+  } catch {
+    return false;
+  }
+  if (!key) return false;
+  const existing = db.prepare(
+    'SELECT request_hash FROM idempotency_keys WHERE command = ? AND idempotency_key = ? AND actor_user_id IS ?',
+  ).get(command, key, actorId);
+  if (!existing) return false;
+  return existing.request_hash === idempotencyRequestHash(command, payload);
+}
+
+function summarizeMoneyChange(command, meta, result, payload) {
+  const source = result && typeof result === 'object'
+    ? result
+    : (payload && typeof payload === 'object' ? payload : {});
+  const request = payload && typeof payload === 'object' ? payload : {};
+  const details = {};
+  for (const field of MONEY_DETAIL_FIELDS) {
+    const value = source[field] ?? request[field];
+    if (typeof value === 'number' && Number.isFinite(value)) details[field] = value;
+    else if (typeof value === 'boolean') details[field] = value;
+    else if (typeof value === 'string' && value.length > 0 && value.length <= 120) details[field] = value;
+  }
+  let referenceId = null;
+  if (command === 'close_fiscal_year') {
+    const year = Number(
+      result?.fiscal_year?.year ?? result?.year ?? request.year ?? request.fiscal_year ?? request.fiscalYear,
+    );
+    if (Number.isInteger(year)) referenceId = year;
+  } else if (command !== 'restore_backup') {
+    const candidate = Number(result?.id ?? request.id);
+    if (Number.isInteger(candidate) && candidate > 0) referenceId = candidate;
+  }
+  if (command === 'settle_withdrawal' && Number.isInteger(Number(request.id))) {
+    details.withdrawal_id = Number(request.id);
+  }
+  return {
+    referenceType: meta.type,
+    referenceId,
+    summaryAr: meta.action,
+    details,
   };
 }
 
 function dispatchCommand(dbPath, command, payload = {}, context = {}) {
   const sys = createSystem(dbPath);
+  const safeCommand = typeof command === 'string' ? command.slice(0, 120) : '';
   try {
-    const handler = COMMAND_MAP[command];
+    const knownCommand = typeof command === 'string'
+      && command.length > 0
+      && command.length <= 100
+      && Object.prototype.hasOwnProperty.call(COMMAND_MAP, command);
+    const handler = knownCommand ? COMMAND_MAP[command] : null;
     if (!handler) {
-      const err = new AppError('UNKNOWN_COMMAND', `أمر غير معروف: ${command}`);
-      try { sys.logEvent({ level: 'error', source: 'core', command: String(command ?? ''), status: err.code, message_ar: err.messageAr, details: { command } }); } catch { /* ignore */ }
+      const err = new AppError('UNKNOWN_COMMAND', 'أمر غير معروف');
+      try { sys.logEvent({ level: 'error', source: 'core', command: safeCommand, status: err.code, message_ar: err.messageAr, details: { code: err.code } }); } catch { /* ignore */ }
       throw err;
     }
     const request = payload ?? {};
+    let requestBytes = 0;
+    try {
+      requestBytes = Buffer.byteLength(JSON.stringify(request) ?? '', 'utf8');
+    } catch {
+      requestBytes = Infinity;
+    }
+    if (requestBytes > MAX_REQUEST_BYTES) throw errors.payloadTooLarge();
     let authUser = null;
     const isPublicAuth = commandPermissionGroups.authCommands.has(command);
     const trustedScheduledBackup = command === 'run_scheduled_backup'
@@ -361,7 +478,39 @@ function dispatchCommand(dbPath, command, payload = {}, context = {}) {
     const requestForHandler = IDEMPOTENT_CREATE_COMMANDS.has(command) && authUser
       ? { ...request, _idem_actor_id: authUser.id }
       : request;
-    const data = handler(sys, requestForHandler, authUser, context);
+    const moneyMeta = authUser ? MONEY_CHANGE_COMMANDS.get(command) : null;
+    let data;
+    if (moneyMeta && command !== 'restore_backup') {
+      // The mutation and its audit row commit or roll back as one unit:
+      // if the audit insert fails, every money/stock change is undone.
+      data = withTransaction(sys.rawDb, () => {
+        const replay = isIdempotentReplay(sys.rawDb, command, requestForHandler, authUser.id);
+        const result = handler(sys, requestForHandler, authUser, context);
+        if (!replay) {
+          const auditEntry = summarizeMoneyChange(command, moneyMeta, result, request);
+          try {
+            sys.recordMoneyChange({ actor: authUser, command, ...auditEntry });
+          } catch (auditError) {
+            if (auditError instanceof AppError) throw auditError;
+            throw errors.moneyAuditFailed();
+          }
+        }
+        return result;
+      });
+    } else {
+      data = handler(sys, requestForHandler, authUser, context);
+      if (moneyMeta) {
+        // Backup restore replaces the database file itself, so its audit row
+        // is appended to the freshly restored database after the restore.
+        const auditEntry = summarizeMoneyChange(command, moneyMeta, data, request);
+        try {
+          sys.recordMoneyChange({ actor: authUser, command, ...auditEntry });
+        } catch (auditError) {
+          if (auditError instanceof AppError) throw auditError;
+          throw errors.moneyAuditFailed();
+        }
+      }
+    }
     if (AUDIT_SUCCESS_COMMANDS.has(command)) {
       try {
         sys.logEvent({
@@ -376,19 +525,19 @@ function dispatchCommand(dbPath, command, payload = {}, context = {}) {
     }
     return { ok: true, data };
   } catch (error) {
+    const internal = errors.internal();
     const response = {
       ok: false,
-      error: {
-        code: error instanceof AppError ? error.code : 'INTERNAL_ERROR',
-        message_ar: error instanceof AppError ? error.messageAr : `حدث خطأ داخلي: ${error.message}`,
-      },
+      error: error instanceof AppError
+        ? { code: error.code, message_ar: error.messageAr }
+        : { code: internal.code, message_ar: internal.messageAr },
     };
     // Best-effort failure logging. Never log raw payloads (may contain paths/notes).
     try {
       sys.logEvent({
         level: 'error',
         source: 'core',
-        command: String(command ?? ''),
+        command: safeCommand,
         status: response.error.code,
         message_ar: response.error.message_ar,
         details: errorDetails(error),

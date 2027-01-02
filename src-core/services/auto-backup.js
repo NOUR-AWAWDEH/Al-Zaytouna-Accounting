@@ -74,8 +74,8 @@ export function pruneAutoBackups(folder, now, retentionDays = AUTO_BACKUP_RETENT
     try {
       unlinkSync(file.path);
       deleted.push(file.path);
-    } catch (error) {
-      errorsList.push({ path: file.path, message_ar: `تعذّر حذف النسخة الاحتياطية القديمة: ${error.message}` });
+    } catch {
+      errorsList.push({ path: file.path, message_ar: 'تعذّر حذف النسخة الاحتياطية القديمة؛ يرجى المحاولة مرة أخرى' });
     }
   }
   return { deleted, errors: errorsList };
@@ -170,7 +170,9 @@ export function runScheduledBackup(db, dbPath, options = {}) {
   } catch (error) {
     // A failed validation may leave a partial file behind: never count it.
     try { if (existsSync(destination)) unlinkSync(destination); } catch { /* ignore */ }
-    const messageAr = error instanceof AppError ? error.messageAr : `تعذّر إنشاء النسخة الاحتياطية المجدولة: ${error.message}`;
+    const messageAr = error instanceof AppError
+      ? error.messageAr
+      : 'تعذّر إنشاء النسخة الاحتياطية المجدولة؛ يرجى المحاولة مرة أخرى';
     try { recordAutoBackupResult(db, now, 'failed', destination, messageAr); } catch { /* keep original error */ }
     throw error;
   }

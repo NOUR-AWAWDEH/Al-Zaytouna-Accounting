@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue';
 import { call, isTauri, pickFilePath, setAutoBackupSchedule } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
-import { formatBytes, formatDate, todayIso } from '../utils/format.js';
+import { formatBytes, formatDate, formatMoney, referenceTypeLabel, todayIso } from '../utils/format.js';
 import { appState, loadOwnerSettings as loadSettings, notifyError, notifyInfo, notifySuccess, notifyWarning } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
 import Modal from '../components/Modal.vue';
@@ -255,6 +255,40 @@ const processLogRows = ref([]);
 const processLogLoading = ref(false);
 const processLogFilter = ref('errors');
 
+// Money/stock change audit trail (owner-only, append-only)
+const moneyAuditRows = ref([]);
+const moneyAuditLoading = ref(false);
+
+async function loadMoneyAudit() {
+  moneyAuditLoading.value = true;
+  try {
+    moneyAuditRows.value = await call('list_money_audit', { limit: 200 });
+  } catch (err) {
+    notifyError(err);
+    moneyAuditRows.value = [];
+  } finally {
+    moneyAuditLoading.value = false;
+  }
+}
+
+function moneyAuditActor(row) {
+  const name = row.actor_display_name || row.actor_username || '—';
+  if (row.actor_display_name && row.actor_username) return `${name} (${row.actor_username})`;
+  return name;
+}
+
+function moneyAuditAmount(row) {
+  const d = row.details || {};
+  const value = d.amount ?? d.total_amount ?? d.total_cost ?? d.cost ?? d.original_amount
+    ?? d.expected_closing_balance ?? d.actual_closing_balance;
+  return typeof value === 'number' ? formatMoney(value) : '—';
+}
+
+function moneyAuditReference(row) {
+  const label = referenceTypeLabel(row.reference_type || '');
+  return row.reference_id ? `${label} #${row.reference_id}` : label;
+}
+
 const filteredProcessLog = computed(() => {
   const rows = Array.isArray(processLogRows.value) ? processLogRows.value : [];
   if (processLogFilter.value === 'all') return rows;
@@ -353,7 +387,7 @@ async function toggleAutoBackup(event) {
   }
 }
 
-onMounted(async () => { await loadAll(); await loadProcessLog(); });
+onMounted(async () => { await loadAll(); await Promise.all([loadProcessLog(), loadMoneyAudit()]); });
 </script>
 
 <template>
@@ -742,6 +776,53 @@ onMounted(async () => { await loadAll(); await loadProcessLog(); });
                 <td class="num" dir="ltr">{{ row.command || '-' }}</td>
                 <td class="num" dir="ltr">{{ row.status || '-' }}</td>
                 <td>{{ row.message_ar || '-' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+    <!-- Money / stock change audit trail -->
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">
+          <Icon name="shield" :size="20" />
+          <span>{{ ar.settingsView.moneyAuditTitle }}</span>
+        </h3>
+        <div class="inline-actions">
+          <button type="button" class="btn btn-sm btn-outline" :disabled="moneyAuditLoading" @click="loadMoneyAudit">
+            <Icon name="refresh" :size="15" />
+            <span>{{ ar.settingsView.moneyAuditRefresh }}</span>
+          </button>
+        </div>
+      </div>
+      <div class="card-body">
+        <p class="form-hint" style="margin-top: 0">{{ ar.settingsView.moneyAuditHint }}</p>
+        <div v-if="moneyAuditLoading" class="loading-panel">
+          <span class="spinner" />
+          <span>{{ ar.messages.loading }}</span>
+        </div>
+        <div v-else-if="moneyAuditRows.length === 0" class="empty-state">
+          <p>{{ ar.settingsView.moneyAuditEmpty }}</p>
+        </div>
+        <div v-else class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>{{ ar.settingsView.moneyAuditTime }}</th>
+                <th>{{ ar.settingsView.moneyAuditUser }}</th>
+                <th>{{ ar.settingsView.moneyAuditAction }}</th>
+                <th>{{ ar.settingsView.moneyAuditAmount }}</th>
+                <th>{{ ar.settingsView.moneyAuditReference }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in moneyAuditRows" :key="row.id">
+                <td class="num" dir="ltr" style="white-space: nowrap;">{{ formatLogTime(row.occurred_at) }}</td>
+                <td>{{ moneyAuditActor(row) }}</td>
+                <td>{{ row.summary_ar || row.command }}</td>
+                <td class="num">{{ moneyAuditAmount(row) }}</td>
+                <td>{{ moneyAuditReference(row) }}</td>
               </tr>
             </tbody>
           </table>

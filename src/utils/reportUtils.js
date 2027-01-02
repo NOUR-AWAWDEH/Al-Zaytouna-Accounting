@@ -153,9 +153,23 @@ export function reportScalarTotals(report) {
     });
 }
 
+// Spreadsheet formula injection guard shared by every frontend CSV export.
+// String cells that start with a formula/command trigger are prefixed with an
+// apostrophe, while plain negative numeric strings (-250, -10.5) stay numeric.
+const CSV_FORMULA_START = /^[=+\-@\t\r]/;
+const NUMERIC_STRING = /^-?\d+(?:\.\d+)?$/;
+
+function csvFormulaSafe(str) {
+  if (str === '') return str;
+  if (!CSV_FORMULA_START.test(str)) return str;
+  if (NUMERIC_STRING.test(str)) return str;
+  return `'${str}`;
+}
+
 function csvEscape(value) {
   if (value === null || value === undefined) return '""';
-  const str = typeof value === 'object' ? '' : String(value);
+  if (typeof value === 'number') return `"${String(value)}"`;
+  const str = typeof value === 'object' ? '' : csvFormulaSafe(String(value));
   return `"${str.replace(/"/g, '""')}"`;
 }
 

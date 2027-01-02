@@ -44,4 +44,15 @@ export const errors = {
     `لا يمكن إقفال السنة المالية قبل إغلاق الأيام النقدية التالية: ${dates.join('، ')}. استخدم شاشة الإغلاق النقدي اليومي لإغلاقها أولاً`,
   ),
   fiscalYearInvalid: () => new AppError('INVALID_FISCAL_YEAR', 'السنة المالية غير صالحة'),
+  invalidDatePreset: () => new AppError('INVALID_DATE_PRESET', 'إعداد الفترة الزمنية غير صالح؛ استخدم يوماً أو أسبوعاً أو شهراً أو سنة أو فترة مخصصة'),
+  unknownReport: () => new AppError('UNKNOWN_REPORT', 'التقرير المطلوب غير معروف'),
+  internal: () => new AppError('INTERNAL_ERROR', 'حدث خطأ داخلي غير متوقع؛ يرجى المحاولة مرة أخرى'),
+  badRequest: () => new AppError('BAD_REQUEST', 'طلب غير صالح؛ تعذّر قراءة البيانات المرسلة'),
+  textTooLong: (maxLength) => new AppError('TEXT_TOO_LONG', `النص المدخل طويل جداً؛ الحد الأقصى ${maxLength} حرف`),
+  tooManyItems: (maxItems) => new AppError('TOO_MANY_ITEMS', `عدد العناصر أكبر من الحد المسموح (${maxItems})`),
+  payloadTooLarge: () => new AppError('PAYLOAD_TOO_LARGE', 'حجم الطلب كبير جداً؛ يرجى تقليل البيانات المرسلة'),
+  moneyAuditFailed: () => new AppError(
+    'MONEY_AUDIT_FAILED',
+    'تعذّر تسجيل العملية في سجل التغييرات المالية؛ تم التراجع عن العملية بالكامل',
+  ),
 };

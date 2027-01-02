@@ -62,7 +62,7 @@ export function getAnnualReportList() {
 /** Generates one annual report for the selected fiscal year. Read-only. */
 export function generateAnnualReport(db, key, options = {}) {
   if (!ANNUAL_REPORT_LIST.some((r) => r.key === key)) {
-    throw new AppError('UNKNOWN_ANNUAL_REPORT', `تقرير سنوي غير معروف: ${key}`);
+    throw new AppError('UNKNOWN_ANNUAL_REPORT', 'تقرير سنوي غير معروف');
   }
   const ctx = resolveAnnualContext(db, options);
   switch (key) {
@@ -107,7 +107,7 @@ export function generateAnnualReport(db, key, options = {}) {
     case 'monthly_financial_trend':
       return generateMonthlyFinancialTrend(db, ctx);
     default:
-      throw new AppError('UNKNOWN_ANNUAL_REPORT', `التقرير السنوي غير متاح بعد: ${key}`);
+      throw new AppError('UNKNOWN_ANNUAL_REPORT', 'التقرير السنوي غير متاح بعد');
   }
 }
 

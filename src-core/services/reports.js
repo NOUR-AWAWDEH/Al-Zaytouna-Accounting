@@ -1,5 +1,6 @@
 import { getCashBalance, getPeriodTrialBalance, getTrialBalance } from '../accounting/journal.js';
 import { CODE, WASTAGE_CATEGORY_AR } from '../db/accounts.js';
+import { errors } from '../errors.js';
 import { dateRangeFilter, normalizeText } from './helpers.js';
 import { creditorStatement } from './liabilities.js';
 import { resolveFiscalYearRange } from './fiscal-years.js';
@@ -24,7 +25,7 @@ export function resolveDateRange({ preset = 'today', from = null, to = null, tod
     case 'custom':
       return { from: from || `${y}-01-01`, to: to || today };
     default:
-      throw new Error('INVALID_DATE_PRESET');
+      throw errors.invalidDatePreset();
   }
 }
 
@@ -395,7 +396,7 @@ export function generateReport(db, key, options = {}) {
         'المبلغ هو التكلفة المُقيّدة في حساب مصروف الهالك والفاقد (514) مقابل المخزون لأصناف المخزون (مثل العجين والدقيق). القيمة التقديرية تخص منتجات جاهزة غير مخزّنة (مثل الخبز الرديء) وتُعرض للمتابعة فقط دون قيد محاسبي، لأن تكلفتها احتُسبت عند استهلاك العجين.');
     }
     default:
-      throw new Error('UNKNOWN_REPORT');
+      throw errors.unknownReport();
   }
 }
 
@@ -409,11 +410,23 @@ function priorDay(isoDate) {
   return d.toISOString().slice(0, 10);
 }
 
+// Spreadsheet formula injection guard: only string cells that start with a
+// formula/command trigger character are prefixed with an apostrophe. Numeric
+// values (including negative numbers such as -250) are never altered.
+const CSV_FORMULA_START = /^[=+\-@\t\r]/;
+
+function csvCellText(value) {
+  if (typeof value === 'string') {
+    return CSV_FORMULA_START.test(value) ? `'${value}` : value;
+  }
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
+
 /** Exports a report to UTF-8 CSV with BOM so Arabic text opens correctly in Excel. */
 export function reportToCsv(reportData) {
   const escape = (v) => {
     if (v === null || v === undefined) return '';
-    const str = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    const str = csvCellText(v);
     return `"${str.replace(/"/g, '""')}"`;
   };
   const header = [reportData.title_ar, `الفترة: ${reportData.period?.from ?? ''} إلى ${reportData.period?.to ?? ''}`];

@@ -282,6 +282,8 @@ export const ar = {
     wastage: 'الهالك والفاقد',
     asset: 'أصول ثابتة',
     year_end_close: 'إقفال السنة المالية',
+    fiscal_year: 'السنة المالية',
+    backup: 'نسخة احتياطية',
   },
 
   direction: {
@@ -861,6 +863,15 @@ export const ar = {
     processLogRefresh: 'تحديث السجل',
     processLogFilterAll: 'الكل',
     processLogFilterErrors: 'الأخطاء فقط',
+    moneyAuditTitle: 'سجل التغييرات المالية',
+    moneyAuditHint: 'يسجّل النظام تلقائياً من قام بكل عملية مالية أو تغيير على المخزون ومتى وأي سجل تأثر. هذا السجل للعرض فقط ولا يمكن تعديله أو مسحه.',
+    moneyAuditEmpty: 'لا توجد تغييرات مالية مسجّلة بعد.',
+    moneyAuditTime: 'الوقت',
+    moneyAuditUser: 'المستخدم',
+    moneyAuditAction: 'العملية',
+    moneyAuditAmount: 'المبلغ',
+    moneyAuditReference: 'المرجع',
+    moneyAuditRefresh: 'تحديث السجل',
   },
 
   pricingView: {

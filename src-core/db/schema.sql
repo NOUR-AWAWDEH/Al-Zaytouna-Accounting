@@ -475,3 +475,35 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_idempotency_actor_command_key
   ON idempotency_keys(command, actor_user_id, idempotency_key);
 CREATE INDEX IF NOT EXISTS idx_idempotency_ref
   ON idempotency_keys(reference_type, reference_id);
+
+-- Money/stock change audit trail: records who made each financial or stock
+-- mutation and which record was affected. Actor details are snapshotted so
+-- the trail stays readable even if a user is later renamed or deleted.
+-- Append-only: triggers reject UPDATE and DELETE; there is no clear command.
+CREATE TABLE IF NOT EXISTS money_audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  occurred_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  actor_username TEXT NOT NULL DEFAULT '',
+  actor_display_name TEXT NOT NULL DEFAULT '',
+  actor_role TEXT NOT NULL DEFAULT '',
+  command TEXT NOT NULL,
+  reference_type TEXT NOT NULL DEFAULT '',
+  reference_id INTEGER,
+  status TEXT NOT NULL DEFAULT 'ok',
+  summary_ar TEXT NOT NULL DEFAULT '',
+  details_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_money_audit_time ON money_audit_log(occurred_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_money_audit_actor ON money_audit_log(actor_user_id, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS idx_money_audit_ref ON money_audit_log(reference_type, reference_id);
+CREATE TRIGGER IF NOT EXISTS trg_money_audit_no_update
+BEFORE UPDATE ON money_audit_log
+BEGIN
+  SELECT RAISE(ABORT, 'MONEY_AUDIT_APPEND_ONLY');
+END;
+CREATE TRIGGER IF NOT EXISTS trg_money_audit_no_delete
+BEFORE DELETE ON money_audit_log
+BEGIN
+  SELECT RAISE(ABORT, 'MONEY_AUDIT_APPEND_ONLY');
+END;

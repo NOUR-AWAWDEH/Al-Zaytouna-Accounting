@@ -289,9 +289,36 @@ export function setSetting(db, key, value) {
       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`).run(key, String(value));
 }
 
+// Active transaction depth per connection. Nested withTransaction calls use
+// savepoints, so an outer transaction (e.g. the dispatcher writing the money
+// audit row alongside a service mutation) can roll back the whole change atomically.
+const transactionDepth = new WeakMap();
+
 /** Runs fn inside a SQLite transaction, rolling back on any error. */
 export function withTransaction(db, fn) {
+  const depth = transactionDepth.get(db) ?? 0;
+  if (depth > 0) {
+    const savepoint = `sp_${depth}`;
+    db.exec(`SAVEPOINT ${savepoint}`);
+    transactionDepth.set(db, depth + 1);
+    try {
+      const result = fn();
+      db.exec(`RELEASE SAVEPOINT ${savepoint}`);
+      return result;
+    } catch (error) {
+      try {
+        db.exec(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+        db.exec(`RELEASE SAVEPOINT ${savepoint}`);
+      } catch {
+        // Rollback may already have happened due to constraint failure.
+      }
+      throw error;
+    } finally {
+      transactionDepth.set(db, depth);
+    }
+  }
   db.exec('BEGIN IMMEDIATE');
+  transactionDepth.set(db, 1);
   try {
     const result = fn();
     db.exec('COMMIT');
@@ -303,5 +330,7 @@ export function withTransaction(db, fn) {
       // Rollback may already have happened due to constraint failure.
     }
     throw error;
+  } finally {
+    transactionDepth.delete(db);
   }
 }

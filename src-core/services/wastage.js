@@ -2,7 +2,7 @@ import { CODE, WASTAGE_CATEGORY_AR } from '../db/accounts.js';
 import { withTransaction } from '../db/connection.js';
 import { assertValidDate, postJournal, voidJournal } from '../accounting/journal.js';
 import { AppError, errors } from '../errors.js';
-import { assertDateEditable, dateRangeFilter, normalizeText } from './helpers.js';
+import { assertDateEditable, assertListLimit, dateRangeFilter, normalizeText } from './helpers.js';
 import { beginIdempotentCreate, recordIdempotency } from './idempotency.js';
 import { recomputeInventoryFromMovements } from './purchases.js';
 
@@ -34,6 +34,7 @@ function validateLines(db, items) {
   if (!Array.isArray(items) || items.length === 0) {
     throw new AppError('EMPTY_ITEMS', 'يجب إضافة صنف واحد على الأقل لتسجيل الهالك');
   }
+  assertListLimit(items);
   const findById = db.prepare('SELECT * FROM inventory_items WHERE id = ?');
   const findByName = db.prepare('SELECT * FROM inventory_items WHERE name = ? COLLATE NOCASE');
   const mergedLinked = new Map();
