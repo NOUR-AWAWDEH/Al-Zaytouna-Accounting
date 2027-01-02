@@ -4,7 +4,7 @@ This document records approved work by date. Per the documentation agreement, da
 
 The original file with its detailed task history is preserved unchanged at [`archive/projectTasks.md`](archive/projectTasks.md).
 
-**Current verification baseline (checked during this documentation refactor):** `npm test` passes **186/186 tests across 39 suites**. This refactor changed documentation only; no code was changed.
+**Current verification baseline:** `npm test` passes **187/187 tests across 39 suites** after the 2027-01-02 periodic P&L alignment follow-up. The documentation refactor alone was verified at 186/186 and changed documentation only.
 
 ---
 
@@ -43,6 +43,12 @@ The original file with its detailed task history is preserved unchanged at [`arc
 - **Bundled Node runtime check:** sidecar Node `v26.15.1` Authenticode-signed by OpenJS Foundation; SHA-256 verified against installed Node and official zip/checksum at audit time.
 - **Installer signing check:** NSIS setup, MSI, and app exe are not digitally signed; code-signing configuration absent. Pending certificate/Tauri signing (see `TASKS.md`).
 - Verification recorded at the time: auth v2/legacy/anti-enumeration tests; backup ACL test; full suite 186/186 (39 suites).
+
+### Periodic P&L Gross-Profit Alignment (follow-up; approved 2027-01-02)
+
+- Periodic `profit_and_loss` now uses the annual method: gross profit = sales revenue **401 − COGS 501 only**; account **402** (non-repayable support & other income) is shown separately below gross profit and added only after operating result; operating expenses 502–514 excluding 501 stay separate; 501 COGS row and note remain; `year_end_close` remains excluded.
+- Net profit is unchanged mathematically and now verified equal to `annual_profit_and_loss` for the same period; totals expose `sales_revenue`, `other_income`, `operating_expenses`, and `operating_result` alongside existing `revenue`, `cogs`, `gross_profit`, `expenses`, and `net`.
+- Verification recorded at the time: new regression test in `tests/reports-enhancements.test.mjs`; full suite **187/187** across 39 suites.
 
 ---
 

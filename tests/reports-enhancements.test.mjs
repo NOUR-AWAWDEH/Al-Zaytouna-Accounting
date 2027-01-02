@@ -56,6 +56,46 @@ describe('Deferred report enhancements', () => {
     assertIntegrity(sys);
   });
 
+  it('periodic P&L uses gross profit 401 - 501, shows 402 separately, and matches annual net profit', (t) => {
+    const sys = makeSys(t);
+    sys.createPurchase({
+      date: '2027-01-03', supplier: 'مورد', payment_method: 'cash',
+      items: [{ item_name: 'دقيق', quantity: 10, unit_price: 1000 }],
+    });
+    sys.createSale({ date: '2027-01-04', amount: 30000, payment_method: 'cash' });
+    sys.createSale({ date: '2027-01-05', amount: 5000, payment_method: 'credit' });
+    sys.createFunding({ date: '2027-01-06', source_name: 'دعم', amount: 4000, funding_type: 'family_support' });
+    sys.createCogsEntry({ date: '2027-01-07', items: [{ item_name: 'دقيق', quantity: 3 }] });
+    sys.createExpense({ date: '2027-01-08', category: 'electricity', amount: 2000, payment_method: 'cash' });
+
+    const periodic = sys.getReport('profit_and_loss', { fiscal_year: 2027 });
+    const annual = sys.getAnnualReport('annual_profit_and_loss', { fiscal_year: 2027 });
+
+    assert.equal(periodic.totals.sales_revenue, 35000);
+    assert.equal(periodic.totals.cogs, 3000);
+    assert.equal(periodic.totals.gross_profit, 32000, 'gross profit excludes 402 other income');
+    assert.equal(periodic.totals.other_income, 4000);
+    assert.equal(periodic.totals.operating_expenses, 2000);
+    assert.equal(periodic.totals.operating_result, 30000);
+    assert.equal(periodic.totals.net, 34000);
+    assert.equal(periodic.totals.net, annual.totals.net_result, 'periodic and annual net profit match');
+    assert.equal(periodic.totals.gross_profit, annual.totals.gross_profit);
+    assert.equal(periodic.totals.other_income, annual.totals.other_income);
+
+    assert.ok(periodic.rows.some((r) => r.code === '401' && r.amount === 35000));
+    assert.ok(periodic.rows.some((r) => r.code === '402' && r.amount === 4000));
+    assert.ok(periodic.rows.some((r) => r.code === '501' && r.amount === 3000));
+    const grossIdx = periodic.rows.findIndex((r) => r.section === 'مجمل الربح');
+    const otherIdx = periodic.rows.findIndex((r) => r.code === '402');
+    const opExIdx = periodic.rows.findIndex((r) => r.code === '503');
+    const netIdx = periodic.rows.findIndex((r) => r.section === 'النتيجة');
+    assert.ok(grossIdx >= 0 && otherIdx > grossIdx, '402 must appear below gross profit');
+    assert.ok(opExIdx > otherIdx, 'operating expenses are listed after other income and gross profit');
+    assert.ok(netIdx > otherIdx, 'net result comes after other income');
+    assert.ok(reportToCsv(periodic).includes('مجمل الربح'));
+    assertIntegrity(sys);
+  });
+
   it('supplier_purchases aggregates non-voided purchases by supplier with cash/credit split', (t) => {
     const sys = makeSys(t);
     const p1 = sys.createPurchase({

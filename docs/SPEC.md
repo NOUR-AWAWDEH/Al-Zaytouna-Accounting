@@ -791,7 +791,7 @@ CSV requirements:
 
 The four items originally deferred are now part of current requirements and are recorded in `CHANGELOG.md`:
 
-1. **COGS-aware Profit & Loss:** manual COGS consumption flow exists (`create_cogs_entry` / `void_cogs_entry`, `cogs_entries` / `cogs_entry_lines`); Cost of Goods Sold (501) is included in `profit_and_loss` and `financial_position` so profit reflects remaining inventory. `profit_and_loss` includes 501 and a COGS note; `financial_position` includes `cogs` and equation check. **Approved 2027-01-02:** periodic and annual P&L use gross profit = 401 − 501, show 402 separately below gross profit, and produce the same net profit for the same period; implementation of the periodic-report alignment is tracked in `TASKS.md`.
+1. **COGS-aware Profit & Loss:** manual COGS consumption flow exists (`create_cogs_entry` / `void_cogs_entry`, `cogs_entries` / `cogs_entry_lines`); Cost of Goods Sold (501) is included in `profit_and_loss` and `financial_position` so profit reflects remaining inventory. `profit_and_loss` includes 501 and a COGS note; `financial_position` includes `cogs` and equation check. **Approved and implemented 2027-01-02:** periodic and annual P&L use gross profit = 401 − 501, show 402 separately below gross profit, and produce the same net profit for the same period (`tests/reports-enhancements.test.mjs`).
 2. **Sales Breakdown Report:** expose `sales_breakdown` with CSV and print support. **Approved 2027-01-02:** group by optional `product_name`, sorted by total amount descending, with sale count and cash/credit/total amounts; unnamed sales appear on one Arabic «غير محدد» line. Implementation of grouping is tracked in `TASKS.md`.
 3. **Creditor Statement as a First-Class Report:** expose `creditor_statement` in Reports with date filters, print, and CSV export; implemented and tested.
 4. **Supplier Purchases Summary:** aggregated purchases-by-supplier report alongside `inventory_purchases`; implemented as `supplier_purchases` and tested.
@@ -1702,5 +1702,5 @@ This index maps approved decisions to their current location; the archive remain
 | 2027-01-02 | Login hardening, backup folder ACLs, release-artifact checks | `SPEC.md` §5.15/§9; `SECURITY.md`; `TASKS.md`; `CHANGELOG.md` |
 | 2027-01-02 | Deferred report enhancements verified implemented and moved to current requirements/changelog | `SPEC.md` §5.14.1; `CHANGELOG.md` |
 | 2027-01-02 | Accounts `1031`, `2011`, `2012`, `3021`, `3022`, `402`, `5131` approved after usage review (no accounts deleted) | `SPEC.md` §6; `TASKS.md` |
-| 2027-01-02 | Periodic P&L gross profit aligned to annual method (401 − 501; 402 separate below; net profit matches) — approved, implementation tracked in `TASKS.md` | `SPEC.md` §5.14/§5.14.1; `TASKS.md` |
+| 2027-01-02 | Periodic P&L gross profit aligned to annual method (401 − 501; 402 separate below; net profit matches) — approved and implemented | `SPEC.md` §5.14/§5.14.1; `CHANGELOG.md` |
 | 2027-01-02 | Sales Breakdown grouped by optional `product_name`, unnamed sales under Arabic «غير محدد» — approved, implementation tracked in `TASKS.md` | `SPEC.md` §5.14/§5.14.1; `TASKS.md` |

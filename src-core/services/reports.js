@@ -309,24 +309,51 @@ export function generateReport(db, key, options = {}) {
       })).filter((a) => a.amount !== 0);
       const cogs = Number(tb.find((a) => a.code === CODE.COGS)?.balance ?? 0);
       const operatingExpenses = expenseRows.filter((e) => e.code !== CODE.COGS);
-      const totalRevenue = sum(revenue, 'amount');
-      const totalExpenses = sum(expenseRows, 'amount');
-      const grossProfit = totalRevenue - cogs;
-      const net = totalRevenue - totalExpenses;
+      // Gross profit uses ONLY sales revenue (401) minus COGS (501).
+      // Non-repayable support/other income (402) is shown separately below
+      // gross profit and added only in the net result (matching annual P&L).
+      const salesRevenueRow = revenue.find((r) => r.code === CODE.SALES_REVENUE);
+      const salesRevenue = Number(salesRevenueRow?.amount ?? 0);
+      const otherIncomeRows = revenue.filter((r) => r.code !== CODE.SALES_REVENUE && r.amount !== 0);
+      const otherIncome = sum(otherIncomeRows, 'amount');
+      const totalRevenue = salesRevenue + otherIncome;
+      const operatingExpensesTotal = sum(operatingExpenses, 'amount');
+      const totalExpenses = cogs + operatingExpensesTotal;
+      const grossProfit = salesRevenue - cogs;
+      const operatingResult = grossProfit - operatingExpensesTotal;
+      const net = operatingResult + otherIncome;
       const rows = [
-        ...revenue.map((r) => ({ section: 'إيرادات', ...r })),
+        {
+          section: 'إيرادات المبيعات',
+          code: CODE.SALES_REVENUE,
+          description: salesRevenueRow?.description ?? 'إيرادات المبيعات',
+          amount: salesRevenue,
+        },
         ...(cogs !== 0 ? [{ section: 'تكلفة البضاعة المباعة', code: CODE.COGS, description: 'تكلفة البضاعة المباعة', amount: cogs }] : []),
-        { section: 'مجمل الربح', code: '', description: 'مجمل الربح (الإيرادات - تكلفة البضاعة المباعة)', amount: grossProfit },
+        { section: 'مجمل الربح', code: '', description: 'مجمل الربح (إيرادات المبيعات 401 − تكلفة البضاعة المباعة 501)', amount: grossProfit },
+        ...otherIncomeRows.map((r) => ({ section: 'إيرادات أخرى (لا تدخل في مجمل الربح)', ...r })),
         ...operatingExpenses.map((e) => ({ section: 'مصروفات تشغيلية', ...e })),
-        { section: 'النتيجة', code: '', description: 'صافي الربح / (الخسارة)', amount: net },
+        { section: 'النتيجة التشغيلية', code: '', description: 'النتيجة التشغيلية (مجمل الربح − المصروفات التشغيلية)', amount: operatingResult },
+        { section: 'النتيجة', code: '', description: 'صافي الربح / (الخسارة) (النتيجة التشغيلية + الإيرادات الأخرى)', amount: net },
       ];
-      const cogsNote = cogs === 0
+      const cogsNote = (cogs === 0
         ? 'تنبيه: لا توجد قيود على حساب تكلفة البضاعة المباعة (501) حتى تاريخ التقرير. سجّل استهلاك المخزون من صفحة المشتريات ليُخصم من المخزون ويظهر في مجمل الربح. يُعرض الهالك والفاقد (العجين التالف والخبز الرديء) في حساب مستقل (514) ضمن المصروفات التشغيلية.'
-        : 'تُحتسب تكلفة البضاعة المباعة من القيود المسجلة على حساب 501 حتى تاريخ التقرير، ويُخصم الاستهلاك من رصيد المخزون. يُعرض الهالك والفاقد في حساب مستقل (514) ضمن المصروفات التشغيلية.';
+        : 'تُحتسب تكلفة البضاعة المباعة من القيود المسجلة على حساب 501 حتى تاريخ التقرير، ويُخصم الاستهلاك من رصيد المخزون. يُعرض الهالك والفاقد في حساب مستقل (514) ضمن المصروفات التشغيلية.')
+        + ' يُعرض الدعم والإيرادات الأخرى (402) بشكل منفصل أسفل مجمل الربح ولا يدخل في مجمل الربح.';
       return report('قائمة الدخل والأرباح والخسائر',
         [{ key: 'section', label: 'البند' }, { key: 'code', label: 'رقم الحساب' }, COL.description, COL.amount],
         rows,
-        { revenue: totalRevenue, cogs, gross_profit: grossProfit, expenses: totalExpenses, net },
+        {
+          revenue: totalRevenue,
+          sales_revenue: salesRevenue,
+          cogs,
+          gross_profit: grossProfit,
+          other_income: otherIncome,
+          operating_expenses: operatingExpensesTotal,
+          operating_result: operatingResult,
+          expenses: totalExpenses,
+          net,
+        },
         cogsNote);
     }
     case 'financial_position': {

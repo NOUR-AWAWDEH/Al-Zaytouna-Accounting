@@ -18,9 +18,9 @@ This document tracks open work, pending approvals, unanswered questions, and cod
 - Pre-rewrite permanent backup location: `D:\agent\zitona-history-backup-20270102\`
   - `mirror.git` — mirror clone containing the inspected history (refreshed after `a100ed8` during the original audit; refresh again before any future rewrite because `main` has advanced since).
   - `Backup-copy.sqlite` — inspected copy, SHA-256 verified identical to tracked `Backup` (303104 bytes) at audit time.
-- Inspection at audit time: no `users`, `refresh_tokens`, or `auth_audit_log` tables in that snapshot (it predates local auth); row counts closely matched the deterministic demo-seed pattern. Contents were not inspected; **owner confirmation that it is harmless demo data remains pending** (§2.3).
+- Inspection at audit time: no `users`, `refresh_tokens`, or `auth_audit_log` tables in that snapshot (it predates local auth); row counts closely matched the deterministic demo-seed pattern. Contents were not inspected; **owner confirmation that it is harmless demo data remains pending** (§2.2).
 - No tags exist. At audit time every branch contained `Backup` at its tip/history; see archive for the full table. `backup/pre-email-fix` is local-only and must not be force-pushed unless separately approved.
-- **Important:** the exact command block in §4 was prepared when `origin/main` was at `88bc58f7b448163366a3008cbd33677e075d2626`. `main` has since advanced to `6498f85` and was pushed. Re-verify current refs and update the lease value before running any rewrite; do not run the archived commands blindly.
+- **Important:** the exact command block in §4 was prepared when `origin/main` was at `88bc58f7b448163366a3008cbd33677e075d2626`. `main` has since advanced past `6498f85` (which was pushed) with documentation and follow-up commits. Re-verify current refs and update the lease value before running any rewrite; do not run the archived commands blindly.
 
 ### 1.2 Shared-PC first-owner setup hardening decision
 
@@ -62,18 +62,7 @@ Owner decision (2027-01-02): group non-voided sales by optional `sales.product_n
 
 Code check (`src-core/services/reports.js`, `tests/reports-enhancements.test.mjs`): `sales_breakdown` (تفصيل المبيعات) still lists individual non-voided sales with date, type, amount, notes, cash/credit totals and date filter, with CSV/print support. It does **not** group by `sales.product_name`. Implementation and tests remain open.
 
-### 2.2 Periodic `profit_and_loss` gross-profit alignment (approved 2027-01-02; implementation pending)
-
-The annual reporting package requirement states: sales revenue 401; COGS 501; **gross profit = 401 − 501 only**; 402 shown separately below gross profit.
-
-Owner decision (2027-01-02): use the annual method for the periodic `profit_and_loss` report as well — gross profit = 401 − 501, 402 shown separately below gross profit and added after operating result. Net profit includes 402 and must match `annual_profit_and_loss` for the same period. Recorded in `SPEC.md` §5.14 and §5.14.1.
-
-Code check:
-- Annual `annual_profit_and_loss` (`src-core/services/annual/profit-and-loss.js`) implements gross profit = 401 − 501 with 402 separate below; tests in `tests/annual-foundation.test.mjs` assert this. Its net result already equals `(401 − 501 − operating expenses) + 402`.
-- Periodic `profit_and_loss` (`src-core/services/reports.js`) still computes revenue from all revenue accounts (including 402), shows revenue rows together, and computes gross profit as `totalRevenue - cogs` (therefore including 402 in gross profit). Its net profit formula (`totalRevenue - totalExpenses`) already equals the annual net result for the same period.
-- Fix and regression test comparing periodic and annual net profit remain open as a separate task.
-
-### 2.3 Confirm old `Backup` snapshot is harmless
+### 2.2 Confirm old `Backup` snapshot is harmless
 
 The removed `Backup` file predates local authentication and its row counts closely match the deterministic demo seed; contents were not read. Owner confirmation is still requested before treating the historical blob as harmless. (See §1.1.)
 
@@ -88,8 +77,9 @@ These were outdated or duplicated statements in the archived project file; they 
 - Original 12-item flat sidebar was superseded by the approved 2027-01-01 grouped accordion navigation (16 pages in 6 groups).
 - Initial Pricing Analysis “no `ALTER TABLE` / no change to `connection.js`” constraint was superseded by the later approved recipe-costing additive migrations and `update_pricing_analysis` command; consolidated in `SPEC.md` §5.12.
 - Pricing role access “proposed to confirm” is implemented/tested as owner/accountant write and read-only view; recorded as current requirement.
-- Original deferred report enhancements were verified implemented and moved to `SPEC.md` §5.14.1 and `CHANGELOG.md` (with sales grouping and periodic P&L alignment tracked in §2.1 and §2.2 above).
+- Original deferred report enhancements were verified implemented and moved to `SPEC.md` §5.14.1 and `CHANGELOG.md` (with sales grouping tracked in §2.1 above).
 - Accounts without earlier standalone approval (`1031`, `2011`, `2012`, `3021`, `3022`, `402`, `5131`) were reviewed against their actual code usage and approved by the owner on 2027-01-02; all remain in the seeded chart (no accounts deleted) and are recorded as approved in `SPEC.md` §6.
+- Periodic `profit_and_loss` gross-profit alignment: owner decided 2027-01-02 to use the annual method (gross profit = 401 − 501, 402 separate below, net profit matches `annual_profit_and_loss`); implemented and regression-tested in the separate follow-up recorded in `CHANGELOG.md`.
 - Original COGS limitation wording was updated per owner instruction to: “Manual COGS consumption entries are supported. There is no production or recipe-based inventory consumption tracking, so COGS (501) depends on manual entries and may be incomplete.”
 - Process-log section text corruption (`xecuteCommand`, `uto-backup.mjs`, `estore_backup`, `un_scheduled_backup`, `rror`, `eference_type`, `pm test`, `ests/...`) was restored to the intended words matching the code (`executeCommand`, `auto-backup.mjs`, `restore_backup`, `run_scheduled_backup`, `error`, `reference_type`, `npm test`, `tests/...`).
 - Stale claims that security work was uncommitted/unpushed/on an old branch were replaced with the verified current status: security commits are on `main`/`origin/main`; working tree was clean at verification before this docs-only change; history rewrite remains pending.
@@ -100,7 +90,7 @@ These were outdated or duplicated statements in the archived project file; they 
 
 ## 4. Appendix — Prepared Git History-Rewrite Runbook (DO NOT RUN without approval)
 
-> Prepared during the 2027-01-02 audit. **Do not run without explicit owner approval.** The commands below were written when `origin/main` was `88bc58f7b448163366a3008cbd33677e075d2626`; current `main`/`origin/main` is `6498f85`. Refresh the mirror and re-verify refs and lease value before any future execution. No history rewrite or push was performed by this documentation refactor.
+> Prepared during the 2027-01-02 audit. **Do not run without explicit owner approval.** The commands below were written when `origin/main` was `88bc58f7b448163366a3008cbd33677e075d2626`; `main` has since advanced past the pushed `6498f85` baseline with documentation and follow-up commits. Refresh the mirror and re-verify refs and lease value before any future execution. No history rewrite or push was performed by this documentation refactor.
 
 ```powershell
 # 0) Confirm the permanent mirror + Backup copy exist and the tree is clean
