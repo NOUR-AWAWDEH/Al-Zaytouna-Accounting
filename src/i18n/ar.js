@@ -30,7 +30,7 @@ export const ar = {
     { key: 'wastage', label: 'الهالك والفاقد', icon: 'wastage', group: 'daily' },
     { key: 'expenses', label: 'المصروفات', icon: 'expenses', group: 'daily' },
     { key: 'funding', label: 'التمويل والدعم', icon: 'funding', group: 'finance' },
-    { key: 'withdrawals', label: 'السحوبات', icon: 'withdrawals', group: 'finance' },
+    { key: 'withdrawals', label: 'السحوبات', icon: 'withdrawals', group: 'daily' },
     { key: 'liabilities', label: 'الالتزامات والديون', icon: 'liabilities', group: 'finance' },
     { key: 'assetsCapital', label: 'الأصول ورأس المال', icon: 'assets', group: 'finance' },
     { key: 'cash', label: 'إدارة النقدية', icon: 'cash', group: 'closing' },
