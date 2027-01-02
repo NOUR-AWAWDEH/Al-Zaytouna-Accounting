@@ -13,9 +13,11 @@ let refreshingSession = null;
 // Development-only session persistence: the local dev bridge keeps the refresh
 // token in its process memory, so a browser page reload keeps the session
 // while the bridge is running. Restarting the bridge signs the user out.
-// Nothing is stored in LocalStorage/sessionStorage.
+// Nothing is stored in LocalStorage/sessionStorage. Requests go to the Vite
+// origin (relative paths) so the Vite proxy can inject the bridge's per-run
+// secret server-side; direct cross-origin calls to the bridge are rejected.
 async function devSessionRequest(path, options = {}) {
-  const response = await fetch(`${DEV_BRIDGE_BASE}${path}`, {
+  const response = await fetch(path, {
     ...options,
     headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
   });

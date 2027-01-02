@@ -5,5 +5,14 @@ src-tauri/binaries/*.exe
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+*.sqlite-journal
+*.db
 *.bak
+.env
+.env.*
+!.env.example
+auth-secrets.dpapi
+*.dpapi
+Backup
+backups/
 .DS_Store
