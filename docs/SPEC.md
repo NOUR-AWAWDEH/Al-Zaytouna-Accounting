@@ -1508,7 +1508,7 @@ Requirements:
 
 ### 10.1 Sidebar groups (current approved navigation, 2027-01-01)
 
-The sidebar is grouped by owner workflow into Arabic section headings displayed as accordion dropdown menus. This supersedes the original flat 12-item list; the current implementation has 16 pages in 6 groups.
+The sidebar is grouped by owner workflow into Arabic section headings displayed as accordion dropdown menus. This supersedes the original flat 12-item list; the current implementation has 16 pages in 7 groups.
 
 | Group key | Arabic heading | Pages |
 |---|---|---|
@@ -1516,7 +1516,8 @@ The sidebar is grouped by owner workflow into Arabic section headings displayed 
 | `daily` | العمليات اليومية | المبيعات، المشتريات، الهالك والفاقد، المصروفات، السحوبات |
 | `finance` | التمويل والديون والأصول | التمويل والدعم، الالتزامات والديون، الأصول ورأس المال |
 | `closing` | النقدية والإقفالات | إدارة النقدية، السنوات المالية |
-| `reports` | التقارير والحسابات | التقارير، تحليل التسعير، دليل الحسابات |
+| `reports` | التقارير والحسابات | التقارير، دليل الحسابات |
+| `tools` | الأدوات | تحليل التسعير |
 | `system` | النظام | الإعدادات، إدارة المستخدمين |
 
 Accordion/navigation requirements:
@@ -1705,3 +1706,4 @@ This index maps approved decisions to their current location; the archive remain
 | 2027-01-02 | Periodic P&L gross profit aligned to annual method (401 − 501; 402 separate below; net profit matches) — approved and implemented | `SPEC.md` §5.14/§5.14.1; `CHANGELOG.md` |
 | 2027-01-02 | Sales Breakdown grouped by optional `product_name`, unnamed sales under Arabic «غير محدد» — approved, implementation tracked in `TASKS.md` | `SPEC.md` §5.14/§5.14.1; `TASKS.md` |
 | 2027-01-02 | Sidebar navigation: Withdrawals moved from التمويل والديون والأصول to العمليات اليومية | `SPEC.md` §10.1; `README.md`; `CHANGELOG.md` |
+| 2027-01-02 | Sidebar navigation: new الأدوات group added; تحليل التسعير moved to it from التقارير والحسابات | `SPEC.md` §10.1; `README.md`; `CHANGELOG.md` |

@@ -55,6 +55,11 @@ The original file with its detailed task history is preserved unchanged at [`arc
 - Moved **السحوبات** (Withdrawals) from the **التمويل والديون والأصول** group to the **العمليات اليومية** group in `src/i18n/ar.js` (`ar.nav` index order unchanged; presentational `group` only). Sidebar order within daily operations: المبيعات، المشتريات، الهالك والفاقد، المصروفات، السحوبات.
 - Updated `docs/SPEC.md` §10.1 and `README.md` to match.
 
+### Sidebar Navigation — Tools Group (approved 2027-01-02)
+
+- Added **الأدوات** (`tools`) group to `ar.navGroups` (between التقارير والحسابات and النظام) and moved **تحليل التسعير** (Pricing Analysis) into it from **التقارير والحسابات** (`ar.nav` index order unchanged; presentational `group` only).
+- Updated `docs/SPEC.md` §10.1 and `README.md` to match (7 groups, 16 pages).
+
 ---
 
 ## 2027-01-01 — approved
