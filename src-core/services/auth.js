@@ -41,10 +41,18 @@ function audit(db, userId, eventType, success, status, messageAr, metadata = {})
   for (const key of [
     'username', 'role', 'target_user_id', 'command',
     'fiscal_year', 'journal_entry_id', 'closing_entry_created',
+    'actor_username', 'actor_display_name',
   ]) {
     const value = metadata[key];
     if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
       safeMetadata[key] = value;
+    }
+  }
+  if (userId != null) {
+    const actor = db.prepare('SELECT username, display_name FROM users WHERE id = ?').get(userId);
+    if (actor) {
+      safeMetadata.actor_username = actor.username;
+      safeMetadata.actor_display_name = actor.display_name;
     }
   }
   db.prepare(`INSERT INTO auth_audit_log
@@ -313,6 +321,55 @@ export function changePassword(db, userId, data) {
   });
 }
 
+function preserveAuthAuditActorSnapshot(db, user) {
+  const rows = db.prepare('SELECT id, metadata_json FROM auth_audit_log WHERE user_id = ?').all(user.id);
+  const update = db.prepare('UPDATE auth_audit_log SET metadata_json = ? WHERE id = ?');
+  for (const row of rows) {
+    let metadata = {};
+    try { metadata = JSON.parse(row.metadata_json || '{}') || {}; } catch { /* ignore malformed metadata */ }
+    if (typeof metadata.actor_username !== 'string' || !metadata.actor_username) {
+      metadata.actor_username = user.username;
+    }
+    if (typeof metadata.actor_display_name !== 'string' || !metadata.actor_display_name) {
+      metadata.actor_display_name = user.display_name;
+    }
+    update.run(JSON.stringify(metadata), row.id);
+  }
+}
+
+export function deleteUser(db, userId, actorId = null) {
+  const id = Number(userId);
+  if (!Number.isInteger(id) || id < 1) {
+    throw new AppError('INVALID_USER', 'بيانات المستخدم غير صالحة');
+  }
+  return withTransaction(db, () => {
+    const existing = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+    if (!existing) throw new AppError('USER_NOT_FOUND', 'المستخدم غير موجود');
+    if (actorId != null && Number(actorId) === id) {
+      throw new AppError('SELF_DELETE_FORBIDDEN', 'لا يمكنك حذف حسابك الحالي');
+    }
+    if (existing.role === ROLE.OWNER) {
+      const activeOwners = Number(db.prepare(
+        "SELECT COUNT(*) AS count FROM users WHERE role = 'owner' AND is_active = 1",
+      ).get().count);
+      const ownersAfter = activeOwners - (existing.is_active ? 1 : 0);
+      if (ownersAfter < 1) {
+        throw new AppError('LAST_ACTIVE_OWNER', 'لا يمكن حذف آخر مالك نشط في النظام');
+      }
+    }
+    // auth_audit_log.user_id becomes NULL via ON DELETE SET NULL; keep the
+    // acting username/display name in metadata so history stays readable.
+    preserveAuthAuditActorSnapshot(db, existing);
+    db.prepare('DELETE FROM users WHERE id = ?').run(id);
+    audit(db, actorId, 'user_deleted', true, 'ok', 'تم حذف المستخدم', {
+      target_user_id: id,
+      username: existing.username,
+      role: existing.role,
+    });
+    return { deleted: true, id };
+  });
+}
+
 export function revokeUserSessions(db, userId, actorId = null) {
   const id = Number(userId);
   return withTransaction(db, () => {
@@ -351,11 +408,15 @@ export function listAuthAudit(db, { limit = 200, event_type = null } = {}) {
   return rows.map((row) => {
     let metadata = {};
     try { metadata = JSON.parse(row.metadata_json || '{}') || {}; } catch { /* ignore malformed metadata */ }
-    const username = row.actor_username || (typeof metadata.username === 'string' ? metadata.username : null);
+    const username = row.actor_username
+      || (typeof metadata.actor_username === 'string' ? metadata.actor_username : null)
+      || (typeof metadata.username === 'string' ? metadata.username : null);
+    const displayName = row.actor_display_name
+      || (typeof metadata.actor_display_name === 'string' ? metadata.actor_display_name : null);
     return {
       ...row,
       username,
-      display_name: row.actor_display_name || null,
+      display_name: displayName,
     };
   });
 }

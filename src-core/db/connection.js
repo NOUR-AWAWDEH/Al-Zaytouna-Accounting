@@ -46,6 +46,7 @@ export function openDatabase(dbPath) {
   migrateCashSessionsClosing(db);
   migratePricingAnalysisMaterialUnits(db);
   migrateExpensesCategorySalaries(db);
+  migrateMoneyAuditDeleteTrigger(db);
 
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -68,6 +69,37 @@ export function openDatabase(dbPath) {
     throw error;
   }
   return db;
+}
+
+/**
+ * Updates databases created before user deletion existed so the append-only
+ * money_audit_log trigger permits only the FK ON DELETE SET NULL link clear
+ * (all snapshot columns and all other fields must remain unchanged).
+ */
+function migrateMoneyAuditDeleteTrigger(db) {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND name = 'trg_money_audit_no_update'").get();
+  if (!row?.sql || row.sql.includes('NEW.actor_user_id IS NULL')) return;
+  db.exec('DROP TRIGGER trg_money_audit_no_update');
+  db.exec(`CREATE TRIGGER trg_money_audit_no_update
+    BEFORE UPDATE ON money_audit_log
+    WHEN NOT (
+      OLD.actor_user_id IS NOT NULL
+      AND NEW.actor_user_id IS NULL
+      AND NEW.id IS OLD.id
+      AND NEW.occurred_at IS OLD.occurred_at
+      AND NEW.actor_username IS OLD.actor_username
+      AND NEW.actor_display_name IS OLD.actor_display_name
+      AND NEW.actor_role IS OLD.actor_role
+      AND NEW.command IS OLD.command
+      AND NEW.reference_type IS OLD.reference_type
+      AND NEW.reference_id IS OLD.reference_id
+      AND NEW.status IS OLD.status
+      AND NEW.summary_ar IS OLD.summary_ar
+      AND NEW.details_json IS OLD.details_json
+    )
+    BEGIN
+      SELECT RAISE(ABORT, 'MONEY_AUDIT_APPEND_ONLY');
+    END`);
 }
 
 /**

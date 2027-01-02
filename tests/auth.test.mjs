@@ -311,6 +311,85 @@ describe('Local authentication and role authorization', () => {
     assert.equal(command(dbPath, 'auth_refresh', { refresh_token: newLogin.data.refresh_token }).ok, false);
   });
 
+  it('deletes a user, revokes access, and preserves security and money audit history', (t) => {
+    const ctx = makeTempContext(t);
+    const dbPath = ctx.path('auth-delete.sqlite');
+    const owner = setupOwner(dbPath);
+    const created = command(dbPath, 'create_user', {
+      username: 'delete-me',
+      display_name: 'محاسب للحذف',
+      password: 'another-strong-password-123',
+      role: 'accountant',
+    }, owner.access_token);
+    assert.equal(created.ok, true, created.error?.message_ar);
+    const session = command(dbPath, 'auth_login', {
+      username: 'delete-me',
+      password: 'another-strong-password-123',
+    });
+    assert.equal(session.ok, true, session.error?.message_ar);
+    const sale = command(dbPath, 'create_sale', {
+      date: '2026-03-01', amount: 1200, payment_method: 'cash',
+    }, session.data.access_token);
+    assert.equal(sale.ok, true, sale.error?.message_ar);
+
+    const deleted = command(dbPath, 'delete_user', { user_id: created.data.id }, owner.access_token);
+    assert.equal(deleted.ok, true, deleted.error?.message_ar);
+    assert.deepEqual(deleted.data, { deleted: true, id: created.data.id });
+
+    const users = command(dbPath, 'list_users', {}, owner.access_token);
+    assert.equal(users.data.some((user) => user.id === created.data.id), false);
+    assert.equal(command(dbPath, 'get_settings', {}, session.data.access_token).error.code, 'AUTH_REQUIRED');
+    assert.equal(command(dbPath, 'auth_login', {
+      username: 'delete-me',
+      password: 'another-strong-password-123',
+    }).ok, false);
+
+    const audit = command(dbPath, 'list_auth_audit', { limit: 100 }, owner.access_token);
+    assert.equal(audit.ok, true);
+    const deletionEvent = audit.data.find((row) => row.event_type === 'user_deleted');
+    assert.ok(deletionEvent);
+    assert.equal(deletionEvent.username, OWNER.username);
+    assert.ok(audit.data.some((row) => row.event_type === 'login_succeeded' && row.username === 'delete-me'),
+      'deleted user audit rows keep the acting username');
+
+    const moneyAudit = command(dbPath, 'list_money_audit', { limit: 100 }, owner.access_token);
+    assert.equal(moneyAudit.ok, true, moneyAudit.error?.message_ar);
+    const saleAudit = moneyAudit.data.find((row) => row.command === 'create_sale');
+    assert.ok(saleAudit);
+    assert.equal(saleAudit.actor_user_id, null);
+    assert.equal(saleAudit.actor_username, 'delete-me');
+    assert.equal(saleAudit.actor_display_name, 'محاسب للحذف');
+  });
+
+  it('protects self-deletion, the last active owner, and non-owner deletion requests', (t) => {
+    const ctx = makeTempContext(t);
+    const dbPath = ctx.path('auth-delete-guards.sqlite');
+    const owner = setupOwner(dbPath);
+    const selfDelete = command(dbPath, 'delete_user', { user_id: owner.user.id }, owner.access_token);
+    assert.equal(selfDelete.ok, false);
+    assert.equal(selfDelete.error.code, 'SELF_DELETE_FORBIDDEN');
+
+    const sys = ctx.open('auth-delete-guards.sqlite');
+    assert.throws(() => sys.deleteUser(owner.user.id), { code: 'LAST_ACTIVE_OWNER' });
+    sys.close();
+
+    const accountant = command(dbPath, 'create_user', {
+      username: 'delete-accountant',
+      display_name: 'محاسب',
+      password: 'another-strong-password-123',
+      role: 'accountant',
+    }, owner.access_token);
+    assert.equal(accountant.ok, true, accountant.error?.message_ar);
+    const session = command(dbPath, 'auth_login', {
+      username: 'delete-accountant',
+      password: 'another-strong-password-123',
+    });
+    const denied = command(dbPath, 'delete_user', { user_id: owner.user.id }, session.data.access_token);
+    assert.equal(denied.ok, false);
+    assert.equal(denied.error.code, 'PERMISSION_DENIED');
+    assert.ok(command(dbPath, 'list_users', {}, owner.access_token).data.some((user) => user.id === owner.user.id));
+  });
+
   it('lets only the owner clear the security audit log', (t) => {
     const ctx = makeTempContext(t);
     const dbPath = ctx.path('auth-clear-audit.sqlite');

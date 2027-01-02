@@ -499,6 +499,24 @@ CREATE INDEX IF NOT EXISTS idx_money_audit_actor ON money_audit_log(actor_user_i
 CREATE INDEX IF NOT EXISTS idx_money_audit_ref ON money_audit_log(reference_type, reference_id);
 CREATE TRIGGER IF NOT EXISTS trg_money_audit_no_update
 BEFORE UPDATE ON money_audit_log
+WHEN NOT (
+  -- The only permitted update is the FK ON DELETE SET NULL action when a
+  -- user is deleted: it clears the link but keeps every audit snapshot field
+  -- and every other column unchanged.
+  OLD.actor_user_id IS NOT NULL
+  AND NEW.actor_user_id IS NULL
+  AND NEW.id IS OLD.id
+  AND NEW.occurred_at IS OLD.occurred_at
+  AND NEW.actor_username IS OLD.actor_username
+  AND NEW.actor_display_name IS OLD.actor_display_name
+  AND NEW.actor_role IS OLD.actor_role
+  AND NEW.command IS OLD.command
+  AND NEW.reference_type IS OLD.reference_type
+  AND NEW.reference_id IS OLD.reference_id
+  AND NEW.status IS OLD.status
+  AND NEW.summary_ar IS OLD.summary_ar
+  AND NEW.details_json IS OLD.details_json
+)
 BEGIN
   SELECT RAISE(ABORT, 'MONEY_AUDIT_APPEND_ONLY');
 END;

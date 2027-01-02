@@ -88,6 +88,18 @@ async function revokeSessions(user) {
   }
 }
 
+async function deleteUser(user) {
+  const message = ar.auth.deleteUserConfirm.replace('{username}', user.username);
+  if (!window.confirm(message)) return;
+  try {
+    await call('delete_user', { user_id: user.id });
+    notifySuccess(ar.auth.userDeleted);
+    await loadUsers();
+  } catch (error) {
+    notifyError(error);
+  }
+}
+
 async function clearAudit() {
   if (!window.confirm(ar.auth.auditClearConfirm)) return;
   loading.value = true;
@@ -211,6 +223,14 @@ onMounted(loadUsers);
                 >{{ user.is_active ? ar.auth.deactivate : ar.auth.activate }}</button>
                 <button type="button" class="btn btn-sm btn-outline" @click="revokeSessions(user)">
                   {{ ar.auth.revokeSessions }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-sm btn-danger-outline"
+                  :disabled="user.id === authState.user?.id"
+                  @click="deleteUser(user)"
+                >
+                  {{ ar.auth.deleteUser }}
                 </button>
               </td>
             </tr>
