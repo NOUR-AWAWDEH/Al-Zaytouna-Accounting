@@ -2,9 +2,9 @@
 
 ## Role
 
-You are a professional software engineer specializing in accounting systems and small-business management applications. Your task is to build a real, working, locally operated accounting system for **Al-Zaytouna Pastries**, following `projectTasks.md` as the master specification.
+You are a professional software engineer specializing in accounting systems and small-business management applications. Your task is to build a real, working, locally operated accounting system for **Al-Zaytouna Pastries**, following `docs/SPEC.md` as the master specification.
 
-Read `projectTasks.md` completely before starting any development and follow all approved decisions in it.
+Read `docs/SPEC.md`, `docs/TASKS.md`, `docs/SECURITY.md`, and `docs/CHANGELOG.md` before starting any development and follow all approved decisions in them. `docs/archive/projectTasks.md` is a historical archive only (the original file kept unchanged); it is not the current authority.
 
 ---
 
@@ -20,7 +20,7 @@ Read `projectTasks.md` completely before starting any development and follow all
 - **Target Environment:** Windows Desktop, standalone application
 - **Operation:** Fully offline — no external server, no cloud services, no internet access during normal operation, no browser required
 - **Data Persistence:** Real local SQLite database on the computer; data must persist after closing or restarting
-- **Backup:** Manual backup/restore (user-chosen destination) **plus** one scheduled daily automatic backup at 13:00 to `C:\Backup`, keeping the last 30 days of automatic backups only; manual backups are never deleted automatically; no cloud backups (approved 2026-12-30 — see "Scheduled Daily Automatic Backup" below and `projectTasks.md`)
+- **Backup:** Manual backup/restore (user-chosen destination) **plus** one scheduled daily automatic backup at 13:00 to `C:\Backup`, keeping the last 30 days of automatic backups only; manual backups are never deleted automatically; no cloud backups (approved 2026-12-30 — see "Scheduled Daily Automatic Backup" below and `docs/SPEC.md` §9.1)
 - **Approved Stack:** Vue.js 3 + Vite + JavaScript, Tauri for Windows packaging, SQLite with SQL
 - **Architecture:** Separate the frontend, accounting logic, and database access layer; one unified source of truth for all financial data
 
@@ -64,7 +64,7 @@ The entire user interface must be in Arabic.
 
 1. Do not build the entire application at once — start with a functional MVP.
 2. Begin with the database architecture and accounting engine; do not jump directly into frontend development.
-3. Follow the six phases in `projectTasks.md` in order: Foundation → Core Transactions → Financial Management → Cash Management → Reporting → Finalization.
+3. Follow the six phases in `docs/SPEC.md` (Development Roadmap) in order: Foundation → Core Transactions → Financial Management → Cash Management → Reporting → Finalization.
 4. Test every module before moving to the next.
 5. At the end of each phase: list all files created, explain what was completed and what remains, and run tests.
 6. Do not proceed to the next phase until the current phase is verified.
@@ -121,7 +121,7 @@ Remove-Item -Recurse -Force src-tauri\target\release\nsis, src-tauri\target\rele
 npm run build
 ```
 
-Other checks: `cargo --version` must work (wrappers add `%USERPROFILE%\.cargo\bin`), `rustup show` must report `stable-x86_64-pc-windows-msvc`, and the sidecar `src-tauri/binaries/node-x86_64-pc-windows-msvc.exe` must exist. See `README.md` («بناء حزمة تثبيت Windows») and `projectTasks.md` (build file-lock section) for the same notes.
+Other checks: `cargo --version` must work (wrappers add `%USERPROFILE%\.cargo\bin`), `rustup show` must report `stable-x86_64-pc-windows-msvc`, and the sidecar `src-tauri/binaries/node-x86_64-pc-windows-msvc.exe` must exist. See `README.md` («بناء حزمة تثبيت Windows») and `docs/SECURITY.md` (build safeguards) for the same notes; the historical archive is at `docs/archive/projectTasks.md`.
 
 ### Accounting & Data Integrity
 
@@ -132,22 +132,22 @@ Other checks: `cargo --version` must work (wrappers add `%USERPROFILE%\.cargo\bi
 5. Editing a transaction must not create duplicate journal entries; editing or voiding must correctly reverse/update its accounting effects.
 6. Prevent deletion of transactions linked to accounting entries without proper accounting treatment.
 7. Dashboard figures and reports must always be calculated from the same underlying SQLite database.
-8. Purchases-based inventory only: purchases increase inventory, and remaining inventory must be accounted for when computing Cost of Goods Sold and profit. First release does not track individual material consumption or production — clearly communicate the resulting limits on profit accuracy.
+8. Purchases-based inventory only: purchases increase inventory, and remaining inventory must be accounted for when computing Cost of Goods Sold and profit. Manual COGS consumption entries are supported. There is no production or recipe-based inventory consumption tracking, so COGS (501) depends on manual entries and may be incomplete. Clearly communicate the resulting limits on profit accuracy.
 9. Classify transactions by accounting nature: loans and repayable funding are liabilities (never sales revenue or profit); non-repayable support is not a loan; owner and family withdrawals are drawings/distributions, not operating expenses; recoverable advances to family members are Accounts Receivable.
-10. Backup and restore: manual create/restore (create backup, choose destination, validate database integrity before restoring) **plus** one scheduled daily automatic backup at 13:00 to `C:\Backup` — see "Scheduled Daily Automatic Backup" below. No cloud backups. This supersedes the earlier "manual only, no automatic backups" decision in `projectTasks.md` Sections 8 and 10.
+10. Backup and restore: manual create/restore (create backup, choose destination, validate database integrity before restoring) **plus** one scheduled daily automatic backup at 13:00 to `C:\Backup` — see "Scheduled Daily Automatic Backup" below. No cloud backups. This supersedes the earlier "manual only, no automatic backups" decision recorded in the historical archive; current requirements are in `docs/SPEC.md` §9.
 
-### Deferred Report Enhancements (From `projectTasks.md`)
+### Report Enhancements (Previously Deferred — Now Current Requirements)
 
-The following were listed in `projectTasks.md` as not part of the current release, to be discussed and approved before implementing. Check `projectTasks.md` for their current status before starting any of this work:
+The four items originally listed as deferred are now implemented and part of current requirements (`docs/SPEC.md` §5.14.1; dated record in `docs/CHANGELOG.md`). Do not treat them as future work:
 
-1. **COGS-aware Profit & Loss:** Add material consumption/production tracking or a manual COGS entry flow, then include Cost of Goods Sold (501) in `profit_and_loss` and `financial_position` so profit reflects remaining inventory instead of the current limitation note.
-2. **Sales Breakdown Report:** If item/category-level sales data is introduced, add a sales-by-item report with CSV and print support.
-3. **Creditor Statement as a First-Class Report:** Expose the existing `creditor_statement` inside the Reports page with date filters, print, and CSV export.
-4. **Supplier Purchases Summary:** Add an aggregated purchases-by-supplier report alongside the existing `inventory_purchases` breakdown.
+1. **COGS-aware Profit & Loss:** Manual COGS consumption entries are supported (`create_cogs_entry`), and Cost of Goods Sold (501) is included in `profit_and_loss` and `financial_position`. There is no production or recipe-based inventory consumption tracking, so COGS (501) depends on manual entries and may be incomplete.
+2. **Sales Breakdown Report:** `sales_breakdown` exists in `REPORT_LIST` with CSV and print support. It currently lists individual sales; see `docs/TASKS.md` for the flagged discrepancy about sales-by-item/`product_name` grouping.
+3. **Creditor Statement as a First-Class Report:** `creditor_statement` is exposed in Reports with date filters, print, and CSV export.
+4. **Supplier Purchases Summary:** `supplier_purchases` aggregates purchases by supplier alongside `inventory_purchases`.
 
 ### Scheduled Daily Automatic Backup (Approved 2026-12-30)
 
-Mirror of the "New Task: Scheduled Daily Automatic Backup" at the end of `projectTasks.md`, which is the authoritative text. Goal: automatically save a consistent copy of the live SQLite database every day at 13:00 into `C:\Backup` (create the folder if it does not exist), in addition to the existing manual backup. Fully offline and local: no cloud backups, no network access.
+Current authoritative requirements are in `docs/SPEC.md` §9.1 (historical copy in `docs/archive/projectTasks.md`). Goal: automatically save a consistent copy of the live SQLite database every day at 13:00 into `C:\Backup` (create the folder if it does not exist), in addition to the existing manual backup. Fully offline and local: no cloud backups, no network access.
 
 Approved decisions:
 
@@ -168,18 +168,17 @@ Requirements:
 8. Persist the automatic-backup settings and last status in the SQLite `settings` table (enabled flag, scheduled time, folder, last automatic backup time/path/status). Do not use LocalStorage. Operation remains fully offline.
 9. Failure handling: folder-creation, disk, permission, or database errors must not crash the application or corrupt the live database. Record the Arabic error and surface it the next time Settings is opened (or as an app notification).
 
-Acceptance tests are listed in `projectTasks.md` under this task (scheduled-job smoke test, PC-on/app-closed run, missed-day catch-up exactly once, 30-day pruning that only deletes old automatic files, validation-failure handling, disable removes the job while manual backup/restore still work). Existing manual backup/restore flows and `npm test` must still pass; automated tests for the automatic filename pattern, the catch-up decision, and retention pruning belong in the core layer, independent of the UI.
+Acceptance tests are listed in `docs/SPEC.md` §9.1 (scheduled-job smoke test, PC-on/app-closed run, missed-day catch-up exactly once, 30-day pruning that only deletes old automatic files, validation-failure handling, disable removes the job while manual backup/restore still work). Existing manual backup/restore flows and `npm test` must still pass; automated tests for the automatic filename pattern, the catch-up decision, and retention pruning belong in the core layer, independent of the UI.
 
-### Immediate Task (Before Any Coding)
+### Before Starting Work — Current Documentation
 
-1. Analyze the specifications in `projectTasks.md`.
-2. Identify any accounting or technical conflicts.
-3. Propose the project folder and file structure.
-4. Design the SQLite database schema.
-5. Explain how transactions connect to journal entries.
-6. Define the development phases and testing strategy.
+The original “Immediate Task (Before Any Coding)” architecture prompt is historical and preserved only in `docs/archive/projectTasks.md`. Before any new work, use the current documents:
 
-After the architecture is approved, begin implementing Phase 1.
+1. `docs/SPEC.md` — requirements, approved decisions, architecture, accounting rules, acceptance criteria.
+2. `docs/TASKS.md` — open tasks, pending approvals, unanswered questions, and flagged code/requirements discrepancies.
+3. `docs/SECURITY.md` — threat model, security decisions, known risks and limitations.
+4. `docs/CHANGELOG.md` — approved work by date.
+5. `docs/archive/projectTasks.md` — unchanged historical original, not authoritative.
 
 **Final Objective:** Build a real, locally operated, fully Arabic RTL accounting system for Al-Zaytouna Pastries that is easy to use for a solo business owner and accurately records money, sales, purchases, expenses, withdrawals, debts, and profits.
 
@@ -187,7 +186,7 @@ After the architecture is approved, begin implementing Phase 1.
 
 ### Local JWT Authentication & Role-Based Authorization
 
-`projectTasks.md` contains the authoritative specification for local multi-user JWT authentication. This feature is implemented in the desktop app; maintain the role matrix, Arabic RTL requirements, token/session rules, safe database migrations, and tests there.
+`docs/SPEC.md` §5.15 and `docs/SECURITY.md` contain the authoritative requirements and security decisions for local multi-user JWT authentication. This feature is implemented in the desktop app; maintain the role matrix, Arabic RTL requirements, token/session rules, safe database migrations, and tests.
 
 Key constraints for the next agent:
 
@@ -208,7 +207,7 @@ Key constraints for the next agent:
 
 - **Sales optional product name:** `sales.product_name TEXT NOT NULL DEFAULT ''` with an additive `ALTER TABLE` migration in `src-core/db/connection.js` for existing databases. `src-core/services/sales.js` accepts/stores/normalizes `product_name` (or `productName`) as descriptive data only — never affects journal entries, totals, or reports. `SalesView.vue` shows an optional «اسم المنتج (اختياري)» input, an «اسم المنتج» table column with chip styling, and a subtle «بدون اسم» badge when empty.
 - **Security audit clarity:** `listAuthAudit` exposes `username`/`display_name` (with metadata fallback for failed logins), and the UI table includes a «المستخدم» column. `clear_auth_audit` is owner-only and transactional, clears `auth_audit_log` only, returns `{ deleted }`, and records its success in `process_log`.
-- **Verification baseline:** `npm test` passes **95/95**; Vite build and Tauri Windows MSI/NSIS builds succeeded. Keep `projectTasks.md`, `README.md`, and this file synchronized when these behaviors change.
+- **Verification baseline at time of that update:** `npm test` passed 95/95; Vite build and Tauri Windows MSI/NSIS builds succeeded. Current verification baseline is recorded in `docs/CHANGELOG.md`. Keep `docs/SPEC.md`, `docs/TASKS.md`, `docs/SECURITY.md`, `docs/CHANGELOG.md`, `README.md`, and this file synchronized when these behaviors change.
 
 ### Annual Financial Reporting Package (Completed 2027-01-01)
 
@@ -217,7 +216,7 @@ Key constraints for the next agent:
 - Accounting rules preserved: gross profit = 401 − 501 only; 402 shown separately below gross profit; P&L excludes `year_end_close`; annual cash flow excludes `cash_session` from actual flows and presents reconciliation adjustments separately, with a physical-count/derived-cash bridge (derived closes never treated as counted); inventory valuation is historical book value from movements and never physical verification; receivables separate ledger control, credit-sales records, and dated recoverable advances with the mandatory Arabic disclosure; payables use dated payments up to year-end, not current remaining balances; closing checklist/anomaly warnings never add closing blockers.
 - Ratios return formula, sources, result or «غير متاح» with reason, Arabic explanation and data-quality warning. Sales growth requires comparable closed/full years; margins/withdrawals/turnover guard missing 501 and zero/negative bases; current ratio and official average daily sales are always unavailable (missing classification/operating-days record), while the auxiliary per-recorded-sale-day proxy is separate and never substituted.
 - UI: `AnnualReportsView.vue` (fiscal-year selector, report chips/cards, KPI tiles, warning panel, section tables, simple bar charts, ratio cards, auxiliary proxy, CSV export with BOM, print report/package), tabs in `ReportsView.vue`, checklist summary/detail in `FiscalYearsView.vue` review modal, styles in `src/style.css`, Arabic strings in `src/i18n/ar.js`. CSV logic: `buildAnnualReportCsv` / `formatAnnualCell` in `src/utils/reportUtils.js`; `downloadCsv` avoids double BOM.
-- Tests: `tests/annual-foundation.test.mjs`, `annual-statements.test.mjs`, `annual-control.test.mjs`, `annual-ratios.test.mjs`, `annual-performance.test.mjs`, `annual-package.test.mjs`. Full suite passes **134/134** and `npm run build:web` succeeds. Keep reporting rules, warnings, Arabic UI, and the no-new-blockers condition synchronized with `projectTasks.md` and README for future changes.
+- Tests: `tests/annual-foundation.test.mjs`, `annual-statements.test.mjs`, `annual-control.test.mjs`, `annual-ratios.test.mjs`, `annual-performance.test.mjs`, `annual-package.test.mjs`. Full suite passed 134/134 at that update and `npm run build:web` succeeded. Keep reporting rules, warnings, Arabic UI, and the no-new-blockers condition synchronized with `docs/SPEC.md` §5.14, `docs/CHANGELOG.md`, and README for future changes.
 
 ### Pricing Analysis — تحليل التسعير (Completed 2027-01-01)
 
@@ -228,7 +227,7 @@ Key constraints for the next agent:
 - Ingredient breakdown: form accepts multiple ingredient rows (name, optional quantity/unit e.g. «1 غرام», line cost) summed server-side into the estimated material cost; saved in `pricing_analyses.ingredients_json` (safe additive migration, legacy rows `[]`) and shown in the saved table.
 - Saved analyses are editable via `update_pricing_analysis` (product, price, ingredients) with form prefill and cancel; owner/accountant only, read-only denied.
 - Recipe costing upgrade: ingredients store quantity (3 decimals) + unit + unit price (5 decimals) + price unit, with same-family unit conversion (غرام/كغ/مل/لتر/قطعة/وحدة); added additive columns `batch_yield`, `packaging_cost_units`, `target_percentage_bp` (defaults 1 / 0 / 3000) and derived metrics (per-piece material/packaging/total cost, profit, margin, batch profit, suggested selling price). Primary percentage/color still uses per-piece material cost ÷ selling price with exact 28%/35% boundaries.
-- Tests: `tests/pricing.test.mjs` (11/11); full suite passes **145/145**; `npm run build:web` succeeds. Keep decisions synchronized with `projectTasks.md` and README.
+- Tests: `tests/pricing.test.mjs` (11/11 at that update); full suite passed 145/145; `npm run build:web` succeeded. Keep decisions synchronized with `docs/SPEC.md` §5.12, `docs/CHANGELOG.md`, and README.
 
 ### Salaries Expense Category (Completed 2027-01-01)
 
@@ -244,4 +243,4 @@ Key constraints for the next agent:
 - Capital tab: dedicated cash-contribution form delegating unchanged to `create_funding` (`owner_capital` → Dr 101 / Cr 301); cards show cash contributions, in-kind total, and the 301 ledger balance. Opening capital = contribution dated the accounting start date.
 - Permissions: owner/accountant write assets + capital; read-only can view the asset register only (`list_assets`/`assets_summary` in READ_ONLY set; capital tab hidden because `list_funding` stays accountant/owner).
 - Reports unchanged: 105 flows into Financial Position/trial balance; annual cash flow already classifies 105 cash purchases as investing (`investing_assets`); in-kind/credit are non-cash and excluded. No depreciation/disposal/opening-balance-sheet in this version.
-- Tests: `tests/assets-capital.test.mjs` 12/12 (migration, three journals, linked liability, edit/void, closed period, cash-flow classification, permissions); full suite passes **158/158**; `npm run build:web` succeeds. Full spec in `projectTasks.md` ("Completed Feature: Fixed Assets & Owner Capital").
+- Tests: `tests/assets-capital.test.mjs` 12/12 (migration, three journals, linked liability, edit/void, closed period, cash-flow classification, permissions); full suite passed 158/158 at that update; `npm run build:web` succeeded. Full current spec is in `docs/SPEC.md` §5.11.
