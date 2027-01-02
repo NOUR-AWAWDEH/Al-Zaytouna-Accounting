@@ -79,6 +79,13 @@ export function notifyWarning(message) {
   return pushToast(message, 'warning', 6500);
 }
 
+/** True when the core detected a retry of an already-saved intent with a different payload. */
+export function isIdempotencyConflict(err) {
+  return err?.code === 'IDEMPOTENCY_KEY_CONFLICT';
+}
+
+export const IDEMPOTENCY_ALREADY_SAVED_MESSAGE = 'تم حفظ هذه العملية بالفعل من المحاولة السابقة (ربما ضاع تأكيد الحفظ). تم تحديث السجل؛ لا تُعد إدخالها. لتسجيل عملية جديدة ابدأ إدخالاً جديداً.';
+
 export function notifyError(err) {
   const message = typeof err === 'string'
     ? err

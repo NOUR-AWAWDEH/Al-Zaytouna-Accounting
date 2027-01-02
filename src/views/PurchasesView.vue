@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
-import { call } from '../api/bridge.js';
+import { call, createFormIntent } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
 import {
   agorotsToNisInput,
@@ -10,7 +10,7 @@ import {
   resolvePresetRange,
   sanitizeDecimalInput,
 } from '../utils/format.js';
-import { defaultEntryDate, isDateValidForEntry, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
+import { defaultEntryDate, isDateValidForEntry, isIdempotencyConflict, IDEMPOTENCY_ALREADY_SAVED_MESSAGE, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
 import { groupPurchasesByItem, groupPurchasesBySupplier, sumBy } from '../utils/aggregate.js';
 import PageHeader from '../components/PageHeader.vue';
 import StatCard from '../components/StatCard.vue';
@@ -36,6 +36,7 @@ const inventory = ref([]);
 const cogsEntries = ref([]);
 const summaryApi = ref(null);
 
+const purchaseIntent = createFormIntent();
 const form = ref(emptyForm());
 function emptyItem() {
   return { item_name: '', quantity: '1', unit_price: '' };
@@ -75,6 +76,7 @@ function onQuantityBlur(target, event) {
 function emptyCogsLine() {
   return { inventory_item_id: '', quantity: '1' };
 }
+const cogsIntent = createFormIntent();
 const cogsForm = ref({
   date: defaultEntryDate(),
   notes: '',
@@ -197,6 +199,7 @@ function removeCogsLine(index) {
 }
 
 async function submitCogs() {
+  if (savingCogs.value) return;
   if (!isDateValidForEntry(cogsForm.value.date)) {
     notifyError(ar.messages.dateBeforeStart);
     return;
@@ -217,16 +220,24 @@ async function submitCogs() {
   }
   savingCogs.value = true;
   try {
-    await call('create_cogs_entry', {
+    await call('create_cogs_entry', cogsIntent.withKey({
       date: cogsForm.value.date,
       notes: cogsForm.value.notes.trim(),
       items: lines,
-    });
+    }));
     notifySuccess(ar.cogsView.saved);
     cogsForm.value = { date: defaultEntryDate(), notes: '', lines: [emptyCogsLine()] };
+    cogsIntent.rotate();
     await refreshAll();
   } catch (err) {
-    notifyError(err);
+    if (isIdempotencyConflict(err)) {
+      notifySuccess(IDEMPOTENCY_ALREADY_SAVED_MESSAGE);
+      cogsForm.value = { date: defaultEntryDate(), notes: '', lines: [emptyCogsLine()] };
+      cogsIntent.rotate();
+      await refreshAll();
+    } else {
+      notifyError(err);
+    }
   } finally {
     savingCogs.value = false;
   }
@@ -289,6 +300,7 @@ function startEdit(row) {
 function cancelEdit() {
   editingId.value = null;
   form.value = emptyForm();
+  purchaseIntent.rotate();
 }
 
 function validateForm() {
@@ -304,6 +316,7 @@ function validateForm() {
 }
 
 async function submitForm() {
+  if (saving.value) return;
   const errorMessage = validateForm();
   if (errorMessage) {
     notifyError(errorMessage);
@@ -327,7 +340,7 @@ async function submitForm() {
       await call('update_purchase', { id: editingId.value, ...payload });
       notifySuccess(ar.messages.purchaseUpdated);
     } else {
-      await call('create_purchase', payload);
+      await call('create_purchase', purchaseIntent.withKey(payload));
       notifySuccess(ar.messages.purchaseSaved);
     }
     const savedDate = form.value.date;
@@ -335,7 +348,13 @@ async function submitForm() {
     range.value = ensureDateInRange(range.value, savedDate);
     await refreshAll();
   } catch (err) {
-    notifyError(err);
+    if (isIdempotencyConflict(err)) {
+      notifySuccess(IDEMPOTENCY_ALREADY_SAVED_MESSAGE);
+      cancelEdit();
+      await refreshAll();
+    } else {
+      notifyError(err);
+    }
   } finally {
     saving.value = false;
   }

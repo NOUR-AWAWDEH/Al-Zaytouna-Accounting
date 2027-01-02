@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import {
   makeSys, makeTempContext, assertArabic, throwsCode, captureError,
-  assertSingleJournal, activeJournalEntries, assertIntegrity, executeCommand,
+  assertSingleJournal, activeJournalEntries, assertIntegrity, executeCommand, executeCommandRaw,
 } from './helpers.mjs';
 
 const D1 = '2027-03-01';
@@ -65,13 +65,13 @@ describe('Daily cash closing — missed days, late and combined closing', () => 
 
     const err = throwsCode(
       () => sys.closeCashSession({ date: D2, actual_balance: 15000, as_of: D2 }),
-      'SKIPPED_UNCLOSED_DAYS',
+      'COMBINED_CLOSE_OWNER_ONLY',
     );
     assertArabic(err.message_ar ?? err.message, 'skipped-days error');
     assert.equal(sys.listCashSessions().length, 0, 'rejected close writes nothing');
     assert.equal(sys.getCashBalance(), 15000, 'rejected close leaves balances untouched');
 
-    const combined = sys.closeCashSession({ date: D2, actual_balance: 15000, as_of: D2, allow_skipped_days: true });
+    const combined = sys.closeCashSession({ date: D2, actual_balance: 15000, as_of: D2 }, { role: 'owner' });
     assert.equal(combined.closing_method, 'combined');
     assert.equal(combined.actual_counted_balance, 15000);
     assert.equal(combined.opening_balance, 0);
@@ -105,8 +105,8 @@ describe('Daily cash closing — missed days, late and combined closing', () => 
     assert.equal(dashboard.earliest_unclosed_cash_date, D1);
     assert.equal(dashboard.unclosed_cash_days.length, 3);
 
-    throwsCode(() => sys.closeCashSession({ date: D3, actual_balance: 18000, as_of: D3 }), 'SKIPPED_UNCLOSED_DAYS');
-    const combined = sys.closeCashSession({ date: D3, actual_balance: 18000, as_of: D3, allow_skipped_days: true });
+    throwsCode(() => sys.closeCashSession({ date: D3, actual_balance: 18000, as_of: D3 }), 'COMBINED_CLOSE_OWNER_ONLY');
+    const combined = sys.closeCashSession({ date: D3, actual_balance: 18000, as_of: D3 }, { role: 'owner' });
     assert.equal(combined.closing_method, 'combined');
     assert.equal(sys.listCashSessions().length, 1);
     assertIntegrity(sys);
@@ -334,8 +334,16 @@ describe('Daily cash closing — missed days, late and combined closing', () => 
     assert.equal(before.data.earliest_unclosed_date, D1);
     assert.equal(before.data.unclosed_count, 2);
 
-    const skipped = executeCommand(dbPath, 'close_cash_session', { date: D2, actual_balance: 15000 });
+    const accountant = executeCommand(dbPath, 'create_user', {
+      username: 'missed-days-accountant', display_name: 'محاسب', password: 'accountant-strong-password-123', role: 'accountant',
+    });
+    assert.equal(accountant.ok, true, accountant.error?.message_ar);
+    const accountantToken = executeCommandRaw(dbPath, 'auth_login', {
+      username: 'missed-days-accountant', password: 'accountant-strong-password-123',
+    }).data.access_token;
+    const skipped = executeCommand(dbPath, 'close_cash_session', { date: D2, actual_balance: 15000, allow_skipped_days: true }, { accessToken: accountantToken });
     assert.equal(skipped.ok, false);
+    assert.equal(skipped.error.code, 'COMBINED_CLOSE_OWNER_ONLY');
     assertArabic(skipped.error?.message_ar ?? '', 'command skipped-days error');
 
     const closedDay1 = executeCommand(dbPath, 'close_cash_session', {

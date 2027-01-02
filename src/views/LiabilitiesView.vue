@@ -1,10 +1,10 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
-import { call } from '../api/bridge.js';
+import { call, createFormIntent } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
 import { agorotsToNisInput, ensureDateInRange, formatDate, formatMoney, resolvePresetRange } from '../utils/format.js';
 import { printStatementOnly } from '../utils/print.js';
-import { defaultEntryDate, isDateValidForEntry, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
+import { defaultEntryDate, isDateValidForEntry, isIdempotencyConflict, IDEMPOTENCY_ALREADY_SAVED_MESSAGE, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
 import StatCard from '../components/StatCard.vue';
 import DataTable from '../components/DataTable.vue';
@@ -34,6 +34,7 @@ const creditorFilter = ref('');
 const debtTypeFilter = ref('');
 const outstandingOnly = ref(true);
 
+const liabilityIntent = createFormIntent();
 const form = ref(emptyForm());
 function emptyForm() {
   const defaults = ar.debtTypeDefaults.supplier;
@@ -163,9 +164,11 @@ function startEdit(row) {
 function cancelEdit() {
   editingId.value = null;
   form.value = emptyForm();
+  liabilityIntent.rotate();
 }
 
 async function submitForm() {
+  if (saving.value) return;
   if (!isDateValidForEntry(form.value.date)) {
     notifyError(ar.messages.dateBeforeStart);
     return;
@@ -191,7 +194,7 @@ async function submitForm() {
       await call('update_liability', { id: editingId.value, ...payload });
       notifySuccess(ar.messages.liabilityUpdated);
     } else {
-      await call('create_liability', payload);
+      await call('create_liability', liabilityIntent.withKey(payload));
       notifySuccess(ar.messages.liabilitySaved);
     }
     const savedDate = form.value.date;
@@ -199,7 +202,13 @@ async function submitForm() {
     if (useDateFilter.value) range.value = ensureDateInRange(range.value, savedDate);
     await loadAll();
   } catch (err) {
-    notifyError(err);
+    if (isIdempotencyConflict(err)) {
+      notifySuccess(IDEMPOTENCY_ALREADY_SAVED_MESSAGE);
+      cancelEdit();
+      await loadAll();
+    } else {
+      notifyError(err);
+    }
   } finally {
     saving.value = false;
   }
@@ -226,8 +235,10 @@ async function confirmVoidLiability(reason) {
 // ---- Record payment ----
 const paymentTarget = ref(null);
 const payForm = ref({ date: defaultEntryDate(), amount: '', payment_method: 'cash', notes: '' });
+const paymentIntent = createFormIntent();
 
 function openPaymentModal(row) {
+  paymentIntent.rotate();
   paymentTarget.value = row;
   payForm.value = {
     date: defaultEntryDate(),
@@ -238,7 +249,7 @@ function openPaymentModal(row) {
 }
 
 async function submitPayment() {
-  if (!paymentTarget.value) return;
+  if (!paymentTarget.value || paying.value) return;
   if (!isDateValidForEntry(payForm.value.date)) {
     notifyError(ar.messages.dateBeforeStart);
     return;
@@ -254,22 +265,30 @@ async function submitPayment() {
   }
   paying.value = true;
   try {
-    await call('record_liability_payment', {
+    await call('record_liability_payment', paymentIntent.withKey({
       liability_id: paymentTarget.value.id,
       date: payForm.value.date,
       amount,
       payment_method: payForm.value.payment_method,
       notes: payForm.value.notes.trim(),
-    });
+    }));
     notifySuccess(ar.messages.paymentSaved);
     paymentTarget.value = null;
+    paymentIntent.rotate();
     await loadAll();
     if (paymentsModalLiab.value) {
       paymentsModalLiab.value = allLiabilities.value.find((l) => l.id === paymentsModalLiab.value.id) || null;
       if (paymentsModalLiab.value) await loadModalPayments(paymentsModalLiab.value.id);
     }
   } catch (err) {
-    notifyError(err);
+    if (isIdempotencyConflict(err)) {
+      notifySuccess(IDEMPOTENCY_ALREADY_SAVED_MESSAGE);
+      paymentTarget.value = null;
+      paymentIntent.rotate();
+      await loadAll();
+    } else {
+      notifyError(err);
+    }
   } finally {
     paying.value = false;
   }

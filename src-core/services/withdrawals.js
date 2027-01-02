@@ -2,6 +2,7 @@ import { CODE } from '../db/accounts.js';
 import { assertAmount, assertValidDate, postJournal, voidJournal } from '../accounting/journal.js';
 import { AppError, errors } from '../errors.js';
 import { assertDateEditable, dateRangeFilter, getRow, normalizeText } from './helpers.js';
+import { beginIdempotentCreate, recordIdempotency } from './idempotency.js';
 import { withTransaction } from '../db/connection.js';
 
 const WITHDRAWAL_ACCOUNTS = Object.freeze({
@@ -57,6 +58,10 @@ export function listWithdrawals(db, { from = null, to = null, withdrawalType = n
 export function createWithdrawal(db, data) {
   const input = validateInput(db, data);
   return withTransaction(db, () => {
+    const idempotency = beginIdempotentCreate(db, 'create_withdrawal', data);
+    if (idempotency?.existing) {
+      return db.prepare('SELECT * FROM withdrawals WHERE id = ?').get(idempotency.existing.reference_id);
+    }
     assertDateEditable(db, input.withdrawalDate);
     const res = db.prepare(`INSERT INTO withdrawals
       (withdrawal_date, withdrawal_type, amount, beneficiary, recoverable, description, notes)
@@ -72,6 +77,7 @@ export function createWithdrawal(db, data) {
       description: `سحب: ${input.description || input.beneficiary || input.withdrawalType}`,
       lines: withdrawalLines(input),
     });
+    recordIdempotency(db, idempotency, { referenceType: 'withdrawal', referenceId: id });
     return getRow(db, 'withdrawals', id);
   });
 }
@@ -113,8 +119,13 @@ export function voidWithdrawal(db, id, reason = '') {
 }
 
 /** Records repayment of a recoverable advance back into the business cash. */
-export function settleWithdrawal(db, id, { date, amount, notes = '' }) {
+export function settleWithdrawal(db, id, data = {}) {
+  const { date, amount, notes = '' } = data;
   return withTransaction(db, () => {
+    const idempotency = beginIdempotentCreate(db, 'settle_withdrawal', data);
+    if (idempotency?.existing) {
+      return db.prepare('SELECT * FROM withdrawal_settlements WHERE id = ?').get(idempotency.existing.reference_id);
+    }
     const existing = getRow(db, 'withdrawals', id);
     if (!existing.recoverable) {
       throw new AppError('NOT_RECOVERABLE', 'هذا السحب مسجّل كسحب نهائي وليس سلفة قابلة للاسترداد');
@@ -141,6 +152,7 @@ export function settleWithdrawal(db, id, { date, amount, notes = '' }) {
         { accountCode: debitAccountFor(existing.withdrawal_type, 1), debit: 0, credit: settlementAmount, memo: normalizeText(notes) },
       ],
     });
+    recordIdempotency(db, idempotency, { referenceType: 'withdrawal_settlement', referenceId: settlementId });
     return db.prepare('SELECT * FROM withdrawal_settlements WHERE id = ?').get(settlementId);
   });
 }

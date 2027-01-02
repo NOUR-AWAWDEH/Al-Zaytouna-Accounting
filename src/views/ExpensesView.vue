@@ -1,9 +1,9 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
-import { call } from '../api/bridge.js';
+import { call, createFormIntent } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
 import { agorotsToNisInput, formatMoney, ensureDateInRange, resolvePresetRange } from '../utils/format.js';
-import { defaultEntryDate, isDateValidForEntry, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
+import { defaultEntryDate, isDateValidForEntry, isIdempotencyConflict, IDEMPOTENCY_ALREADY_SAVED_MESSAGE, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
 import { countByMethod, groupExpensesByCategory, sumBy } from '../utils/aggregate.js';
 import PageHeader from '../components/PageHeader.vue';
 import StatCard from '../components/StatCard.vue';
@@ -21,6 +21,7 @@ const voiding = ref(false);
 const editingId = ref(null);
 const rows = ref([]);
 
+const expenseIntent = createFormIntent();
 const form = ref(emptyForm());
 function emptyForm() {
   return {
@@ -91,9 +92,11 @@ function startEdit(row) {
 function cancelEdit() {
   editingId.value = null;
   form.value = emptyForm();
+  expenseIntent.rotate();
 }
 
 async function submitForm() {
+  if (saving.value) return;
   if (!isDateValidForEntry(form.value.date)) {
     notifyError(ar.messages.dateBeforeStart);
     return;
@@ -121,7 +124,7 @@ async function submitForm() {
       await call('update_expense', { id: editingId.value, ...payload });
       notifySuccess(ar.messages.expenseUpdated);
     } else {
-      await call('create_expense', payload);
+      await call('create_expense', expenseIntent.withKey(payload));
       notifySuccess(ar.messages.expenseSaved);
     }
     const savedDate = form.value.date;
@@ -129,7 +132,13 @@ async function submitForm() {
     range.value = ensureDateInRange(range.value, savedDate);
     await loadRows();
   } catch (err) {
-    notifyError(err);
+    if (isIdempotencyConflict(err)) {
+      notifySuccess(IDEMPOTENCY_ALREADY_SAVED_MESSAGE);
+      cancelEdit();
+      await loadRows();
+    } else {
+      notifyError(err);
+    }
   } finally {
     saving.value = false;
   }

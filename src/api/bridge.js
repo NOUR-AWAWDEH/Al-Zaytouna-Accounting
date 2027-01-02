@@ -218,6 +218,38 @@ export async function restoreSession() {
   return refreshStoredSession();
 }
 
+// Idempotency keys are scoped to one user intent (one form entry), NOT to
+// one call(): each creation form creates an intent when it opens and sends
+// `intent.withKey(payload)` on every submit attempt. Double clicks, the
+// AUTH_REQUIRED retry inside call(), and a manual retry after a lost/timed-out
+// response therefore all reuse the same key with the same payload snapshot,
+// so the core returns the original record instead of creating a duplicate.
+// The key is replaced only after a confirmed success (form reset) or when the
+// user discards the entry / starts a new one (intent.rotate()).
+//
+// Editing the form after a failed save keeps the same key deliberately:
+// - if the first attempt definitively failed, nothing was stored server-side,
+//   so the edited payload proceeds under the same key (no conflict possible);
+// - if the first attempt actually succeeded but its response was lost, the
+//   edited payload is rejected with IDEMPOTENCY_KEY_CONFLICT and nothing new
+//   is created. Forms treat that code as "already saved": they refresh the
+//   list, reset the form (new key for the next entry) and never auto-resend
+//   the edited payload under a fresh key, because resending it as a second
+//   record must remain an explicit new entry by the user.
+export function newIdempotencyKey() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `idem-${Date.now()}-${Math.random().toString(36).slice(2, 14)}-${Math.random().toString(36).slice(2, 14)}`;
+}
+
+export function createFormIntent() {
+  let current = newIdempotencyKey();
+  return {
+    get key() { return current; },
+    rotate() { current = newIdempotencyKey(); return current; },
+    withKey(payload = {}) { return { ...payload, idempotency_key: current }; },
+  };
+}
+
 export async function call(command, payload = {}) {
   const authCommands = new Set([
     'auth_setup_status', 'auth_create_initial_owner', 'auth_login', 'auth_refresh', 'auth_logout',

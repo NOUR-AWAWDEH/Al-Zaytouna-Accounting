@@ -3,6 +3,7 @@ import { assertAmount, assertValidDate, postJournal, voidJournal } from '../acco
 import { AppError } from '../errors.js';
 import { assertDateEditable, dateRangeFilter, getRow, normalizeText } from './helpers.js';
 import { createLinkedLiability, voidLinkedLiability } from './liability-link.js';
+import { beginIdempotentCreate, recordIdempotency } from './idempotency.js';
 import { withTransaction } from '../db/connection.js';
 
 // Fixed assets (account 105) are recorded in their own register so that
@@ -89,6 +90,10 @@ export function listAssets(db, { from = null, to = null, acquisitionType = null,
 export function createAsset(db, data) {
   const input = validateInput(db, data);
   return withTransaction(db, () => {
+    const idempotency = beginIdempotentCreate(db, 'create_asset', data);
+    if (idempotency?.existing) {
+      return db.prepare('SELECT * FROM fixed_assets WHERE id = ?').get(idempotency.existing.reference_id);
+    }
     assertDateEditable(db, input.assetDate);
     const res = db.prepare(`INSERT INTO fixed_assets
       (asset_date, asset_name, supplier, cost, acquisition_type, notes)
@@ -104,6 +109,7 @@ export function createAsset(db, data) {
       lines: assetLines(input),
     });
     linkCreditLiability(db, id, input);
+    recordIdempotency(db, idempotency, { referenceType: 'asset', referenceId: id });
     return getRow(db, 'fixed_assets', id);
   });
 }

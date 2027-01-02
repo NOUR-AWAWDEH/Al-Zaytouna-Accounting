@@ -2,6 +2,7 @@ import { CODE } from '../db/accounts.js';
 import { assertAmount, assertValidDate, postJournal, voidJournal } from '../accounting/journal.js';
 import { AppError } from '../errors.js';
 import { assertDateEditable, dateRangeFilter, getRow, normalizeText } from './helpers.js';
+import { beginIdempotentCreate, recordIdempotency } from './idempotency.js';
 import { withTransaction } from '../db/connection.js';
 
 function validateInput(db, data) {
@@ -39,6 +40,10 @@ export function listSales(db, { from = null, to = null, paymentMethod = null, in
 export function createSale(db, data) {
   const input = validateInput(db, data);
   return withTransaction(db, () => {
+    const idempotency = beginIdempotentCreate(db, 'create_sale', data);
+    if (idempotency?.existing) {
+      return db.prepare('SELECT * FROM sales WHERE id = ?').get(idempotency.existing.reference_id);
+    }
     assertDateEditable(db, input.saleDate);
     const res = db.prepare(`INSERT INTO sales (sale_date, product_name, amount, payment_method, notes)
       VALUES (?, ?, ?, ?, ?)`).run(input.saleDate, input.productName, input.amount, input.paymentMethod, input.notes);
@@ -50,6 +55,7 @@ export function createSale(db, data) {
       description: input.paymentMethod === 'cash' ? 'بيع نقدي' : 'بيع بالآجل',
       lines: saleLines(input.amount, input.paymentMethod),
     });
+    recordIdempotency(db, idempotency, { referenceType: 'sale', referenceId: id });
     return getRow(db, 'sales', id);
   });
 }

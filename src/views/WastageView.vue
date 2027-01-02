@@ -1,9 +1,9 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
-import { call } from '../api/bridge.js';
+import { call, createFormIntent } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
 import { formatMoney, normalizeNumericString, resolvePresetRange, sanitizeDecimalInput, ensureDateInRange } from '../utils/format.js';
-import { defaultEntryDate, isDateValidForEntry, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
+import { defaultEntryDate, isDateValidForEntry, isIdempotencyConflict, IDEMPOTENCY_ALREADY_SAVED_MESSAGE, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
 import { sumBy } from '../utils/aggregate.js';
 import PageHeader from '../components/PageHeader.vue';
 import StatCard from '../components/StatCard.vue';
@@ -25,6 +25,7 @@ const inventory = ref([]);
 function emptyLine() {
   return { inventory_item_id: '', item_name: '', unit_name: '', quantity: '1', estimated_unit_cost: '' };
 }
+const wastageIntent = createFormIntent();
 const form = ref(emptyForm());
 function emptyForm() {
   return { date: defaultEntryDate(), category: 'dough_loss', notes: '', lines: [emptyLine()] };
@@ -125,6 +126,7 @@ function removeLine(index) {
 }
 
 async function submitForm() {
+  if (saving.value) return;
   if (!isDateValidForEntry(form.value.date)) {
     notifyError(ar.messages.dateBeforeStart);
     return;
@@ -170,19 +172,27 @@ async function submitForm() {
   }
   saving.value = true;
   try {
-    await call('create_wastage_entry', {
+    await call('create_wastage_entry', wastageIntent.withKey({
       date: form.value.date,
       category: form.value.category,
       notes: form.value.notes.trim(),
       items,
-    });
+    }));
     notifySuccess(ar.wastageView.saved);
     const savedDate = form.value.date;
     form.value = emptyForm();
+    wastageIntent.rotate();
     range.value = ensureDateInRange(range.value, savedDate);
     await refreshAll();
   } catch (err) {
-    notifyError(err);
+    if (isIdempotencyConflict(err)) {
+      notifySuccess(IDEMPOTENCY_ALREADY_SAVED_MESSAGE);
+      form.value = emptyForm();
+      wastageIntent.rotate();
+      await refreshAll();
+    } else {
+      notifyError(err);
+    }
   } finally {
     saving.value = false;
   }

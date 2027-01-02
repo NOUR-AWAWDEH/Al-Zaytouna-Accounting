@@ -136,6 +136,16 @@ const server = createServer(async (req, res) => {
   try {
     body = await readBody(req);
     const { command, payload, auth } = JSON.parse(body);
+    // First-owner setup is only allowed through the packaged desktop app
+    // (Tauri channel on the owner's own PC), never over this HTTP dev bridge:
+    // an unauthenticated network caller must not be able to claim ownership
+    // of a fresh database before the owner runs first setup.
+    if (command === 'auth_create_initial_owner') {
+      return send(req, res, 403, {
+        ok: false,
+        error: { code: 'DEV_BRIDGE_SETUP_FORBIDDEN', message_ar: 'إنشاء حساب المالك الأول متاح فقط من داخل التطبيق المكتبي على جهاز المالك، وليس عبر قناة التطوير المحلية' },
+      });
+    }
     return send(req, res, 200, executeCommand(DB_PATH, command, payload, {
       accessToken: auth?.access_token,
     }));

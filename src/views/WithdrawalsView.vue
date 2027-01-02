@@ -1,9 +1,9 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
-import { call } from '../api/bridge.js';
+import { call, createFormIntent } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
 import { agorotsToNisInput, ensureDateInRange, formatMoney, resolvePresetRange } from '../utils/format.js';
-import { defaultEntryDate, isDateValidForEntry, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
+import { defaultEntryDate, isDateValidForEntry, isIdempotencyConflict, IDEMPOTENCY_ALREADY_SAVED_MESSAGE, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
 import StatCard from '../components/StatCard.vue';
 import DataTable from '../components/DataTable.vue';
@@ -22,6 +22,7 @@ const settling = ref(false);
 const editingId = ref(null);
 const rows = ref([]);
 
+const withdrawalIntent = createFormIntent();
 const form = ref(emptyForm());
 function emptyForm() {
   return {
@@ -125,9 +126,11 @@ function startEdit(row) {
 function cancelEdit() {
   editingId.value = null;
   form.value = emptyForm();
+  withdrawalIntent.rotate();
 }
 
 async function submitForm() {
+  if (saving.value) return;
   if (!isDateValidForEntry(form.value.date)) {
     notifyError(ar.messages.dateBeforeStart);
     return;
@@ -152,7 +155,7 @@ async function submitForm() {
       await call('update_withdrawal', { id: editingId.value, ...payload });
       notifySuccess(ar.messages.withdrawalUpdated);
     } else {
-      await call('create_withdrawal', payload);
+      await call('create_withdrawal', withdrawalIntent.withKey(payload));
       notifySuccess(ar.messages.withdrawalSaved);
     }
     const savedDate = form.value.date;
@@ -160,7 +163,13 @@ async function submitForm() {
     range.value = ensureDateInRange(range.value, savedDate);
     await loadRows();
   } catch (err) {
-    notifyError(err);
+    if (isIdempotencyConflict(err)) {
+      notifySuccess(IDEMPOTENCY_ALREADY_SAVED_MESSAGE);
+      cancelEdit();
+      await loadRows();
+    } else {
+      notifyError(err);
+    }
   } finally {
     saving.value = false;
   }
@@ -185,8 +194,10 @@ async function confirmVoid(reason) {
 
 const settleTarget = ref(null);
 const settleForm = ref({ date: defaultEntryDate(), amount: '', notes: '' });
+const settleIntent = createFormIntent();
 
 function openSettle(row) {
+  settleIntent.rotate();
   settleTarget.value = row;
   settleForm.value = {
     date: defaultEntryDate(),
@@ -196,7 +207,7 @@ function openSettle(row) {
 }
 
 async function submitSettle() {
-  if (!settleTarget.value) return;
+  if (!settleTarget.value || settling.value) return;
   if (!isDateValidForEntry(settleForm.value.date)) {
     notifyError(ar.messages.dateBeforeStart);
     return;
@@ -212,17 +223,25 @@ async function submitSettle() {
   }
   settling.value = true;
   try {
-    await call('settle_withdrawal', {
+    await call('settle_withdrawal', settleIntent.withKey({
       id: settleTarget.value.id,
       date: settleForm.value.date,
       amount,
       notes: settleForm.value.notes.trim(),
-    });
+    }));
     notifySuccess(ar.messages.settleSuccess);
     settleTarget.value = null;
+    settleIntent.rotate();
     await loadRows();
   } catch (err) {
-    notifyError(err);
+    if (isIdempotencyConflict(err)) {
+      notifySuccess(IDEMPOTENCY_ALREADY_SAVED_MESSAGE);
+      settleTarget.value = null;
+      settleIntent.rotate();
+      await loadRows();
+    } else {
+      notifyError(err);
+    }
   } finally {
     settling.value = false;
   }

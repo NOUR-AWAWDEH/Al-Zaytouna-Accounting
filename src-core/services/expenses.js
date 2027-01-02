@@ -3,6 +3,7 @@ import { assertAmount, assertValidDate, postJournal, voidJournal } from '../acco
 import { AppError } from '../errors.js';
 import { assertDateEditable, dateRangeFilter, getRow, normalizeText } from './helpers.js';
 import { createLinkedLiability, voidLinkedLiability } from './liability-link.js';
+import { beginIdempotentCreate, recordIdempotency } from './idempotency.js';
 import { withTransaction } from '../db/connection.js';
 
 function validateInput(db, data) {
@@ -44,6 +45,10 @@ export function listExpenses(db, { from = null, to = null, category = null, incl
 export function createExpense(db, data) {
   const input = validateInput(db, data);
   return withTransaction(db, () => {
+    const idempotency = beginIdempotentCreate(db, 'create_expense', data);
+    if (idempotency?.existing) {
+      return db.prepare('SELECT * FROM expenses WHERE id = ?').get(idempotency.existing.reference_id);
+    }
     assertDateEditable(db, input.expenseDate);
     const res = db.prepare(`INSERT INTO expenses
       (expense_date, category, amount, payment_method, description, notes)
@@ -69,6 +74,7 @@ export function createExpense(db, data) {
         sourceId: id,
       });
     }
+    recordIdempotency(db, idempotency, { referenceType: 'expense', referenceId: id });
     return getRow(db, 'expenses', id);
   });
 }

@@ -3,6 +3,7 @@ import { assertAmount, assertValidDate, postJournal, voidJournal } from '../acco
 import { AppError, errors } from '../errors.js';
 import { assertDateEditable, dateRangeFilter, getRow, normalizeText } from './helpers.js';
 import { createLinkedLiability, voidLinkedLiability } from './liability-link.js';
+import { beginIdempotentCreate, recordIdempotency } from './idempotency.js';
 import { withTransaction } from '../db/connection.js';
 
 function validateItems(items, declaredTotal = null) {
@@ -114,6 +115,10 @@ export function listPurchases(db, { from = null, to = null, supplier = null, inc
 export function createPurchase(db, data) {
   const input = validateInput(db, data);
   return withTransaction(db, () => {
+    const idempotency = beginIdempotentCreate(db, 'create_purchase', data);
+    if (idempotency?.existing) {
+      return listPurchases(db, { includeVoided: true }).find((p) => p.id === idempotency.existing.reference_id);
+    }
     assertDateEditable(db, input.purchaseDate);
     const res = db.prepare(`INSERT INTO purchases
       (purchase_date, supplier, payment_method, total_amount, notes)
@@ -143,6 +148,7 @@ export function createPurchase(db, data) {
         sourceId: id,
       });
     }
+    recordIdempotency(db, idempotency, { referenceType: 'purchase', referenceId: id });
     return listPurchases(db).find((p) => p.id === id);
   });
 }

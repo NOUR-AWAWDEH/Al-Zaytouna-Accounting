@@ -456,3 +456,22 @@ CREATE TABLE IF NOT EXISTS fixed_assets (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 CREATE INDEX IF NOT EXISTS idx_fixed_assets_date ON fixed_assets(asset_date, is_voided);
+
+-- Idempotency keys for money/stock creation commands (Step 3). One row per
+-- completed client intent; retries with the same key return the original
+-- record instead of creating a duplicate. The request hash binds the key
+-- to its exact payload so reuse with a different payload is rejected.
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  command TEXT NOT NULL,
+  actor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  idempotency_key TEXT NOT NULL,
+  request_hash TEXT NOT NULL,
+  reference_type TEXT,
+  reference_id INTEGER,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_idempotency_actor_command_key
+  ON idempotency_keys(command, actor_user_id, idempotency_key);
+CREATE INDEX IF NOT EXISTS idx_idempotency_ref
+  ON idempotency_keys(reference_type, reference_id);

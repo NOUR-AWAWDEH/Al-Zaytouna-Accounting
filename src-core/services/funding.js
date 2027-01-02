@@ -3,6 +3,7 @@ import { assertAmount, assertValidDate, postJournal, voidJournal } from '../acco
 import { AppError } from '../errors.js';
 import { assertDateEditable, dateRangeFilter, getRow, normalizeText } from './helpers.js';
 import { createLinkedLiability, voidLinkedLiability } from './liability-link.js';
+import { beginIdempotentCreate, recordIdempotency } from './idempotency.js';
 import { withTransaction } from '../db/connection.js';
 
 const FUNDING_RULES = Object.freeze({
@@ -55,6 +56,10 @@ export function listFunding(db, { from = null, to = null, repayable = null, incl
 export function createFunding(db, data) {
   const input = validateInput(db, data);
   return withTransaction(db, () => {
+    const idempotency = beginIdempotentCreate(db, 'create_funding', data);
+    if (idempotency?.existing) {
+      return db.prepare('SELECT * FROM funding WHERE id = ?').get(idempotency.existing.reference_id);
+    }
     assertDateEditable(db, input.fundingDate);
     const res = db.prepare(`INSERT INTO funding
       (funding_date, source_name, amount, funding_type, repayable, notes)
@@ -80,6 +85,7 @@ export function createFunding(db, data) {
         sourceId: id,
       });
     }
+    recordIdempotency(db, idempotency, { referenceType: 'funding', referenceId: id });
     return getRow(db, 'funding', id);
   });
 }

@@ -1812,39 +1812,69 @@ There are **no `users`, `refresh_tokens`, or `auth_audit_log` tables** in this s
 - Unique DB-like/secret-store paths across all reachable history: only `Backup` (303104 bytes, blob `f13e8ee`). No `*.sqlite*`, `*.db`, `*.bak`, `*.dpapi`, `.env*`, or `auth-secrets` paths were found.
 - Secret-pattern scan across all 98 revisions (private keys, GitHub tokens, AWS keys, assigned signing-key hex, Slack/OpenAI-style tokens): **none found**. Only pattern names and file presence were reported; no values were printed.
 
-### Pre-rewrite backup (done; rewrite NOT executed)
+### Pre-rewrite backup (done, permanent location; rewrite NOT executed)
 
-A full mirror copy was made outside the project and verified (`rev-list --all --count` = 98, `Backup` blob present, `fsck` clean):
+The mirror copy and the inspected `Backup` copy were moved out of Temp to a permanent folder outside the project, `D:\agent\zitona-history-backup-20270102\`:
+
+- `mirror.git` — full mirror clone (`git clone --mirror --no-hardlinks`), refreshed after Fix 1+2 commit `a100ed8` so it contains 99 revisions including the new security commit; `Backup` blob present; `fsck` clean.
+- `Backup-copy.sqlite` — the temporary inspected copy (SHA-256 verified identical to the tracked `Backup`, 303104 bytes).
 
 ```powershell
-$dest = Join-Path $env:LOCALAPPDATA 'Temp\opencode\zitona-history-backup-before-rewrite-20270102.git'
-git clone --mirror --no-hardlinks . $dest
-git -C $dest rev-list --all --count
-git -C $dest ls-tree -r --long origin/main -- Backup
+$perm = 'D:\agent\zitona-history-backup-20270102'
+git clone --mirror --no-hardlinks . (Join-Path $perm 'mirror.git')
+git -C (Join-Path $perm 'mirror.git') fetch --no-tags 'D:\agent\zitona' '+refs/heads/*:refs/heads/*'
+git -C (Join-Path $perm 'mirror.git') rev-list --all --count   # 99, includes a100ed8
 ```
+
+### Every branch containing `Backup` (checked 2027-01-02)
+
+All of these have `Backup` at their tip **and** in their history, so all must be rewritten (only `main` exists on GitHub):
+
+| Ref | Tip | Last `Backup` commit |
+|---|---|---|
+| `refs/heads/main` | `88bc58f` | `a7dd8e6` (2026-12-30) |
+| `refs/remotes/origin/main` (+ `origin/HEAD`) | `88bc58f` | `a7dd8e6` |
+| `refs/heads/security/fix-1-2-git-devbridge` | `a100ed8` (Fix 1+2 commit) | `a7dd8e6` |
+| `refs/heads/backup/pre-email-fix` | `8ebf145` | `b16d6bb` (2026-12-30, separate same-timestamp commit) |
+
+No tags exist. Expected pre-rewrite `origin/main` tip for the lease: `88bc58f7b448163366a3008cbd33677e075d2626`.
+
+### Trial rewrite on a fresh clone (done; real repo untouched)
+
+`git-filter-repo` 2.47.0 was run **only** in a disposable clone outside the project (`rewrite-trial-clone`, cloned from a disposable bare `trial-origin.git` inside the same permanent folder), never in the working folder. The fresh clone included the new commit. Results:
+
+- Rewritten refs: `main` → `8b3cae5`, `security/fix-1-2-git-devbridge` → `fd97fd6` (same “stop build hook…” subject), `backup/pre-email-fix` → `0e18768`.
+- `git rev-list --all --objects` contains no `Backup` path; `git fsck --strict` clean.
+- Lease check passed: after re-adding the trial origin, `git push --dry-run --force-with-lease=refs/heads/main:88bc58f7b448163366a3008cbd33677e075d2626 origin refs/heads/main:refs/heads/main` reported `88bc58f...8b3cae5 main -> main (forced update)` and left the trial origin unchanged. No real remote was contacted for a push.
 
 ### Exact history-rewrite commands — DO NOT RUN without owner approval
 
 ```powershell
-# 1) Work from a clean tree and confirm the pre-rewrite mirror above exists.
+# 0) Confirm the permanent mirror + Backup copy exist and the tree is clean
+#    (apart from the Fix 1+2 commit a100ed8 on the security branch).
 git status --porcelain
-git filter-repo --version   # install first if missing (pipx run git-filter-repo ...)
+git -C 'D:\agent\zitona-history-backup-20270102\mirror.git' rev-list --all --count
 
-# 2) Remove the file from all history (this rewrites every commit after it).
-git filter-repo --path Backup --invert-paths --force
+# 1) Rewrite ALL refs in the REAL working repo (removes Backup everywhere).
+python -m git_filter_repo --path Backup --invert-paths --force
 
-# 3) git-filter-repo removes the origin remote by design; re-add it, then
-#    force-push WITH LEASE only after explicit owner approval, e.g.:
+# 2) filter-repo removes the origin remote by design; re-add the GitHub URL,
+#    then force-push main WITH LEASE against the expected old tip, e.g.:
 git remote add origin <repo-url>
-git push --force-with-lease origin main
+git push --dry-run --force-with-lease=refs/heads/main:88bc58f7b448163366a3008cbd33677e075d2626 origin refs/heads/main:refs/heads/main
+git push --force-with-lease=refs/heads/main:88bc58f7b448163366a3008cbd33677e075d2626 origin refs/heads/main:refs/heads/main
 
-# 4) Verify and coordinate: no Backup object remains; every collaborator must
-#    delete old clones and re-clone (never merge/pull the old history).
-git rev-list --all --objects | Select-String 'Backup'
+# 3) Push the rewritten security branch as a NEW remote branch (no lease
+#    needed while it does not exist on GitHub), after owner approval:
+git push -u origin security/fix-1-2-git-devbridge
+
+# 4) Verify and coordinate: no Backup object remains anywhere; every old
+#    clone must be deleted and re-cloned (never merge/pull old history).
+git rev-list --all --objects | Select-String '(^| )Backup$'
 npm test
 ```
 
-If the GitHub repository is public, also ask GitHub Support to purge cached views/refs and check forks. If a future inspection shows real credentials in any removed file, revoke and replace them — deleting them from code is not enough.
+The local `backup/pre-email-fix` branch is rewritten locally by step 1; it has no GitHub counterpart and must not be force-pushed unless separately approved. If the GitHub repository is public, also ask GitHub Support to purge cached views/refs and check forks. If a future inspection shows real credentials in any removed file, revoke and replace them — deleting them from code is not enough.
 
 ### Fix 1 tests
 
@@ -1863,47 +1893,68 @@ If the GitHub repository is public, also ask GitHub Support to purge cached view
 - New `tests/dev-bridge-security.test.mjs` (5 tests): failed before the fix (no secret mechanism existed); passes after — `/api` rejects missing/wrong secret (`401`), rejects a disallowed origin even with the correct secret (`403`), allows the Vite origin with the secret, `/health` returns exactly `{ok:true}` with no path, dev-session token set/get/clear are protected, and CORS preflight is answered only for the allowed origin.
 - End-to-end manual check (temporary DB): browser-origin request → Vite proxy → bridge returned `200` for `/api` and `/dev-session/token`; direct bridge request without the secret returned `401`.
 
-## Point 12 re-check — duplicate requests (proven; no code changed for this item)
+## Point 12 re-check — duplicate requests (proven, then fixed in Step 3 below)
 
-Temporary-database proof with a fake owner (sequential retries and two concurrent CLI processes, as two simultaneous `db_call` invocations):
+Temporary-database proof with a fake owner (sequential retries and two concurrent CLI processes, as two simultaneous `db_call` invocations), before the fix:
 
 - Two identical `create_sale` calls: both succeeded → 2 sales.
 - Two identical `create_expense` calls: both succeeded → 2 expenses.
 - Two identical partial `record_liability_payment` calls (1000 of 10000 agorots): both succeeded → paid total duplicated within the remaining balance (overpayment beyond the remaining balance is still rejected).
 - Two concurrent CLI processes with the same sale payload: both succeeded → sales went from 2 to 4.
 
-Conclusion: integrity is preserved (transactions, balanced journals, no double-active journal), but **there is no idempotency key**, so any request that reaches the core twice creates a second business record. Form buttons are disabled while `saving` in the views, which mitigates a simple single-tab double-click, but retries after a lost response, a second tab, or direct API/CLI calls still duplicate. Recommended next fix (not implemented here): a client-generated idempotency key per form intent stored in a unique `idempotency_keys` table checked inside the same transaction; same key + same payload returns the original record, same key + different payload is rejected.
+Conclusion at proof time: integrity was preserved (transactions, balanced journals, no double-active journal), but there was no idempotency key, so any request reaching the core twice created a second business record. Form `saving`-disabled buttons mitigated only a simple single-tab double-click.
 
-## Exact pending designs (not implemented in this task)
+### Step 3 implemented — idempotency keys for all money/stock creations
 
-### `allow_skipped_days` bypass
+- New additive table `idempotency_keys` in `schema.sql` (`CREATE TABLE IF NOT EXISTS`, unique `(command, actor_user_id, idempotency_key)`), plus `src-core/services/idempotency.js` (key validation 8–128 chars, canonical SHA-256 request hash excluding the key/actor fields, conflict error `IDEMPOTENCY_KEY_CONFLICT` in Arabic).
+- Covered creation commands, checked and recorded **inside each service's existing `BEGIN IMMEDIATE` transaction** so concurrent processes serialize and the second returns the original record: `create_sale`, `create_purchase`, `create_cogs_entry`, `create_wastage_entry`, `create_expense`, `create_funding`, `create_asset`, `create_withdrawal`, `settle_withdrawal`, `create_liability`, `record_liability_payment`, `close_cash_session`. Updates/voids are unchanged (voiding twice already rejects; edits repost exactly once).
+- The dispatcher (`src-core/index.js`) injects the authenticated actor id as an internal field for these commands. Frontend keys are per **user intent**, not per `call()`: `src/api/bridge.js` exports `createFormIntent()`; every creation form/modal holds one intent from when it opens and sends `intent.withKey(payload)` on each attempt, rotating only on confirmed success (form reset) or discard/new entry. Editing after a *definitive* failure keeps the key (nothing stored, edited payload proceeds); editing after a *lost-response* success keeps the key too, so the core rejects the changed payload with `IDEMPOTENCY_KEY_CONFLICT` and creates nothing — forms then refresh, reset (new key), and never auto-resend the edit under a fresh key. No key sent = legacy behavior for direct API/CLI callers. Different keys with identical payloads remain two intentional records — a key identifies one client intent, not content.
+- Tests: new `tests/idempotency.test.mjs` (4 tests, failed 0/4 before): sequential duplicate sale returns the same id (count stays 1), key reuse with a different amount is rejected `IDEMPOTENCY_KEY_CONFLICT`, purchase + COGS duplicates move stock once, duplicate partial payment pays once (remaining balance reduced once), and two concurrent CLI processes with the same key both succeed with the same record id (count stays 1).
+
+## Owner-only combined close and dev-bridge first-owner block — implemented
+
+### `allow_skipped_days` bypass — owner-only combined close (implemented)
+
+Implemented exactly as proposed below, with one refinement: the rejection code is the new `COMBINED_CLOSE_OWNER_ONLY` (Arabic message naming the skipped dates). The client boolean is now ignored entirely in `src-core/services/cash.js`; the dispatcher passes the authenticated user to `closeCashSession(db, data, actor)` and only `role === 'owner'` may close over skipped days. In-process trusted callers (tests, `scripts/seed-demo-data.mjs`) pass `{ role: 'owner' }` explicitly. `CashView.vue` no longer sends the boolean and also blocks non-owner combined closes in the UI. Tests: `tests/cash-combined-owner.test.mjs` (accountant + `allow_skipped_days:true` rejected atomically, accountant normal close unaffected, owner succeeds even with `allow_skipped_days:false`).
+
+### First-owner race — dev-bridge block (implemented)
+
+Implemented exactly as proposed below: `server/dev-bridge.mjs` rejects `auth_create_initial_owner` over HTTP with `403 DEV_BRIDGE_SETUP_FORBIDDEN` (Arabic desktop-app-only message) even with the per-run secret and allowed Vite origin; the core/Tauri channel is unchanged. Test added in `tests/dev-bridge-security.test.mjs` (blocked over HTTP leaving `needs_setup=true`, direct core creation still works, login + dev-session flow unaffected).
+
+## Original proposals (for reference)
+
+### `allow_skipped_days` bypass — simplest safe solution: owner-only combined close
 
 Current flaw: `closeCashSession` trusts the client-sent boolean `allow_skipped_days` (`src-core/services/cash.js`), so any accountant API caller can set it directly and bypass the UI confirmation naming the skipped days.
 
-Exact fix: replace the boolean with a **server-issued, single-use confirmation token**:
+Simplest safe fix (no new table/token):
 
-1. Add a command (accountant/owner, same permission as `close_cash_session`) such as `prepare_cash_close_confirmation {date}` that recomputes `getCashPreview`, requires `skipped_unclosed_days` to be non-empty, and returns a random token bound to `{user_id, session_date, skipped_dates}` with a 10-minute expiry. Store only its SHA-256 hash (new `cash_close_confirmations` table) with `used_at`/`revoked_at`.
-2. `close_cash_session` no longer accepts `allow_skipped_days`. If skipped days exist, it requires `confirmation_token`; inside the close transaction it verifies hash + user + date + skipped-set + expiry, then marks the token used atomically before inserting the session.
-3. UI flow: preview → explicit confirmation listing the skipped dates → prepare token → close with token. Internal `createSystem` callers (tests/seed) must use the same prepare step via an internal trusted parameter, never a payload boolean.
-4. Acceptance tests: boolean-only close still rejected; token for another user/date/skipped-set rejected; expired/reused token rejected; successful combined close consumes the token exactly once and records the acting user.
+1. Ignore/remove trust in the payload boolean in the core. When `skipped_unclosed_days` is non-empty, allow the close **only if the authenticated role is `owner`**; accountant (and any direct caller without an owner session) is rejected atomically with the existing Arabic skipped-days error.
+2. Keep the UI checkbox/warning for owner UX, but authority becomes the server-checked role, not the flag. Normal (non-combined) cash closing stays owner+accountant as today.
+3. Tests: accountant + flag → rejected, nothing written; owner → combined close succeeds and locks the skipped days; normal close unchanged for both roles.
 
-Simpler fallback if a table is unwanted: combined closes (skipped days non-empty) require the **owner** role in the core, regardless of the flag. The token design is preferred because it preserves the accountant cash workflow.
+Trade-off: a combined close needs the owner present. For this solo-owner shop that is acceptable and far simpler than a confirmation-token table; revisit the token only if the accountant must independently perform combined closes.
 
-### First-owner race
+### First-owner race — simplest safe solution: setup only through the trusted local app channel
 
-Core correctness is already sound: two concurrent first-owner creations are serialized by `BEGIN IMMEDIATE`, and the second sees an existing user (`already exists`). The exposure is reachability: `auth_create_initial_owner` is intentionally unauthenticated, so anyone who can reach a fresh, unconfigured instance first (malicious website/local process via the old dev bridge) could claim ownership. Fix 2 closes the bridge side (secret + Vite origin required).
+Core correctness is already sound: two concurrent first-owner creations are serialized by `BEGIN IMMEDIATE` and the second sees an existing user. The exposure is reachability of the unauthenticated setup command before the owner runs first setup.
 
-Exact remaining fix: bind setup to a **per-launch setup token issued by the trusted launcher**:
+Simplest safe fix (no new token plumbing):
 
-1. Tauri Rust (production) / dev bridge (development) generates a random setup token per process run and passes it to the core only through the child-process environment (like `AZ_AUTH_SIGNING_KEY`); it is never stored in SQLite and is regenerated on restart.
-2. `auth_create_initial_owner` additionally requires `setup_token` matching that environment value (constant-time compare) while `users` is empty; token is invalid once any user exists.
-3. The setup UI obtains the token only from the trusted launcher channel (a narrow Tauri command in production / the Vite-injected dev channel in development), never from an unauthenticated network response.
-4. Acceptance tests: setup without/with wrong token rejected even on an empty DB; correct token creates the first owner exactly once; concurrent second setup still rejected; token from a previous run rejected.
+1. Keep the transactional exactly-once guard in the core unchanged.
+2. Block `auth_create_initial_owner` at the **dev bridge HTTP layer** entirely (reject with an Arabic “setup only in the desktop application” error). Browser/dev never creates the first owner; first setup happens only in the packaged Tauri app on the owner's own PC (the physical-access channel already trusted by the local threat model), with the bridge per-run secret from Fix 2 gating everything else.
+3. Tests: HTTP setup attempt rejected even with bridge secret on an empty temp DB; Tauri-path setup (core command) still creates exactly one owner; second setup still rejected.
+
+Residual risk: another process running as the **same Windows user** on an unlocked, not-yet-configured PC could still race setup locally — the documented local-desktop boundary. If the PC is shared between Windows accounts, upgrade to the stronger variant: per-launch setup token generated by the Tauri launcher, passed to the core via environment like the signing key, and required by `auth_create_initial_owner`. Decision needed from the owner: single-owner PC (simple option sufficient) or shared PC (token variant).
 
 ## Verification for this task
 
 - `tests/commit-build.test.mjs`: 2/2 pass (failed 0/2 before Fix 1).
-- `tests/dev-bridge-security.test.mjs`: 5/5 pass (failed before Fix 2).
-- Full suite: `npm test` passes **165/165** (158 prior + 2 + 5 new).
+- `tests/dev-bridge-security.test.mjs`: 6/6 pass (5 Fix-2 tests + first-owner HTTP block).
+- `tests/idempotency.test.mjs`: 4/4 pass (failed 0/4 before Step 3); double and concurrent requests on a temporary DB create exactly one record.
+- `tests/frontend-idempotency.test.mjs`: 4/4 pass through the real `src/api/bridge.js` `call()` path — concurrent double-click + repeated submit with one intent create exactly one sale, retry after a dropped response returns the original record (exactly one), editing after a definitive failure succeeds once under the same intent, editing after a lost-response success is rejected `IDEMPOTENCY_KEY_CONFLICT` with nothing new created, and a rotated intent (new entry) with an identical payload creates a second intentional record.
+- `tests/cash-combined-owner.test.mjs`: 2/2 pass (accountant combined rejected atomically; owner combined succeeds regardless of the client boolean).
+- Full suite: `npm test` passes **176/176**.
 - `npm run build:web` succeeds.
-- Not done and requiring separate approval: Git history rewrite/force-push, `allow_skipped_days` token, first-owner setup token, idempotency keys, and any PC installer build.
+- Committed: Fix 1 + Fix 2 as `a100ed8` on `security/fix-1-2-git-devbridge` (explicit file list only, not pushed). Step 3 idempotency (per-intent frontend keys), owner-only combined close, and the dev-bridge first-owner block are implemented in the working tree and left **uncommitted** for review, per instruction.
+- Not done and requiring separate approval: Git history rewrite/force-push (trial in a disposable clone only, lease dry-run passed; **not run**), committing Step 3, and any PC installer build.

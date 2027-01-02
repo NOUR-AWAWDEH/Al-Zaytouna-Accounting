@@ -22,6 +22,7 @@ export const errors = {
   differenceNoteRequired: () => new AppError('CASH_DIFFERENCE_NOTE_REQUIRED', 'يوجد فرق بين الرصيد المتوقع والفعلي؛ يرجى إدخال توضيح للفرق'),
   derivedNoteRequired: () => new AppError('CASH_DIFFERENCE_NOTE_REQUIRED', 'الإغلاق التقديري يتطلب كتابة توضيح لسبب عدم العدّ الفعلي للنقدية في ذلك اليوم'),
   skippedUnclosedDays: (dates) => new AppError('SKIPPED_UNCLOSED_DAYS', `هناك أيام سابقة لم يتم إغلاقها: ${dates.join('، ')}. يجب إغلاقها أولاً أو تأكيد الإغلاق المجمّع صراحةً`),
+  combinedCloseOwnerOnly: (dates) => new AppError('COMBINED_CLOSE_OWNER_ONLY', `الإغلاق المجمّع للأيام السابقة (${dates.join('، ')}) يتطلب صلاحية المالك؛ يجب إغلاق الأيام السابقة منفصلة أو قيام المالك بالإقفال`),
   derivedCashInvalid: (messageAr) => new AppError('INVALID_DERIVED_CASH', messageAr),
   invalidClosingMethod: () => new AppError('INVALID_CLOSING_METHOD', 'طريقة الإغلاق النقدي غير صالحة؛ استخدم الإغلاق الفعلي أو التقديري أو المجمّع'),
   paidLiability: () => new AppError('PAID_LIABILITY', 'لا يمكن تعديل أو إلغاء عملية مرتبطة بذمة تم سداد جزء منها'),

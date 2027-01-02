@@ -1,10 +1,10 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
-import { call } from '../api/bridge.js';
+import { call, createFormIntent } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
 import { authState } from '../auth/state.js';
 import { agorotsToNisInput, ensureDateInRange, resolvePresetRange } from '../utils/format.js';
-import { defaultEntryDate, isDateValidForEntry, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
+import { defaultEntryDate, isDateValidForEntry, isIdempotencyConflict, IDEMPOTENCY_ALREADY_SAVED_MESSAGE, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
 import StatCard from '../components/StatCard.vue';
 import DataTable from '../components/DataTable.vue';
@@ -24,6 +24,7 @@ const assetRows = ref([]);
 const assetSummary = ref({ count: 0, total: 0, cash_total: 0, credit_total: 0, contribution_total: 0 });
 const assetRange = ref({ preset: 'month', ...resolvePresetRange('month') });
 const editingAssetId = ref(null);
+const assetIntent = createFormIntent();
 const assetForm = ref(emptyAssetForm());
 
 function emptyAssetForm() {
@@ -89,9 +90,11 @@ function startEditAsset(row) {
 function cancelEditAsset() {
   editingAssetId.value = null;
   assetForm.value = emptyAssetForm();
+  assetIntent.rotate();
 }
 
 async function submitAssetForm() {
+  if (savingAsset.value) return;
   if (!isDateValidForEntry(assetForm.value.date)) {
     notifyError(ar.messages.dateBeforeStart);
     return;
@@ -123,7 +126,7 @@ async function submitAssetForm() {
       await call('update_asset', { id: editingAssetId.value, ...payload });
       notifySuccess(ar.messages.assetUpdated);
     } else {
-      await call('create_asset', payload);
+      await call('create_asset', assetIntent.withKey(payload));
       notifySuccess(ar.messages.assetSaved);
     }
     const savedDate = assetForm.value.date;
@@ -132,7 +135,14 @@ async function submitAssetForm() {
     await loadAssets();
     loadCapital();
   } catch (err) {
-    notifyError(err);
+    if (isIdempotencyConflict(err)) {
+      notifySuccess(IDEMPOTENCY_ALREADY_SAVED_MESSAGE);
+      cancelEditAsset();
+      await loadAssets();
+      loadCapital();
+    } else {
+      notifyError(err);
+    }
   } finally {
     savingAsset.value = false;
   }
@@ -145,6 +155,7 @@ const capitalRows = ref([]);
 const inKindTotal = ref(0);
 const capitalLedger301 = ref(0);
 const editingCapitalId = ref(null);
+const capitalIntent = createFormIntent();
 const capitalForm = ref(emptyCapitalForm());
 
 function emptyCapitalForm() {
@@ -203,9 +214,11 @@ function startEditCapital(row) {
 function cancelEditCapital() {
   editingCapitalId.value = null;
   capitalForm.value = emptyCapitalForm();
+  capitalIntent.rotate();
 }
 
 async function submitCapitalForm() {
+  if (savingCapital.value) return;
   if (!isDateValidForEntry(capitalForm.value.date)) {
     notifyError(ar.messages.dateBeforeStart);
     return;
@@ -229,13 +242,19 @@ async function submitCapitalForm() {
       await call('update_funding', { id: editingCapitalId.value, ...payload });
       notifySuccess(ar.messages.capitalUpdated);
     } else {
-      await call('create_funding', payload);
+      await call('create_funding', capitalIntent.withKey(payload));
       notifySuccess(ar.messages.capitalSaved);
     }
     cancelEditCapital();
     await loadCapital();
   } catch (err) {
-    notifyError(err);
+    if (isIdempotencyConflict(err)) {
+      notifySuccess(IDEMPOTENCY_ALREADY_SAVED_MESSAGE);
+      cancelEditCapital();
+      await loadCapital();
+    } else {
+      notifyError(err);
+    }
   } finally {
     savingCapital.value = false;
   }

@@ -2,6 +2,7 @@ import { CODE } from '../db/accounts.js';
 import { assertAmount, assertValidDate, postJournal, voidJournal } from '../accounting/journal.js';
 import { AppError, errors } from '../errors.js';
 import { assertDateEditable, dateRangeFilter, getRow, normalizeText } from './helpers.js';
+import { beginIdempotentCreate, recordIdempotency } from './idempotency.js';
 import { withTransaction } from '../db/connection.js';
 
 const DEBT_TYPE_CONFIG = Object.freeze({
@@ -50,6 +51,10 @@ export function createLiability(db, data) {
   if (dueDate && !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) throw errors.invalidDate(dueDate);
 
   return withTransaction(db, () => {
+    const idempotency = beginIdempotentCreate(db, 'create_liability', data);
+    if (idempotency?.existing) {
+      return db.prepare('SELECT * FROM liabilities WHERE id = ?').get(idempotency.existing.reference_id);
+    }
     assertDateEditable(db, debtDate);
     const res = db.prepare(`INSERT INTO liabilities (
       creditor_name, debt_type, account_code, debit_account_code,
@@ -69,6 +74,7 @@ export function createLiability(db, data) {
         { accountCode, debit: 0, credit: amount, memo: normalizeText(data.notes) },
       ],
     });
+    recordIdempotency(db, idempotency, { referenceType: 'liability', referenceId: id });
     return getRow(db, 'liabilities', id);
   });
 }
@@ -144,6 +150,10 @@ export function recordLiabilityPayment(db, data) {
     throw new AppError('INVALID_PAYMENT_METHOD', 'طريقة السداد يجب أن تكون نقدية أو عبر البنك');
   }
   return withTransaction(db, () => {
+    const idempotency = beginIdempotentCreate(db, 'record_liability_payment', data);
+    if (idempotency?.existing) {
+      return db.prepare('SELECT * FROM liability_payments WHERE id = ?').get(idempotency.existing.reference_id);
+    }
     assertDateEditable(db, paymentDate);
     const liability = getRow(db, 'liabilities', liabilityId);
     if (amount > Number(liability.remaining_balance)) {
@@ -164,6 +174,7 @@ export function recordLiabilityPayment(db, data) {
         { accountCode: paymentMethod === 'cash' ? CODE.CASH : CODE.BANK, debit: 0, credit: amount, memo: normalizeText(data.notes) },
       ],
     });
+    recordIdempotency(db, idempotency, { referenceType: 'liability_payment', referenceId: paymentId });
     return db.prepare('SELECT * FROM liability_payments WHERE id = ?').get(paymentId);
   });
 }

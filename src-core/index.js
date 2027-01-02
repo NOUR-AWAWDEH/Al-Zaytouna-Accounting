@@ -116,7 +116,7 @@ export function createSystem(dbPath) {
     // Cash
     getCashPreview: (date) => cash.getCashPreview(db, date),
     getUnclosedCashDays: (date) => cash.getUnclosedCashDays(db, date),
-    closeCashSession: (data) => cash.closeCashSession(db, data),
+    closeCashSession: (data, actor = null) => cash.closeCashSession(db, data, actor),
     listCashSessions: (filters) => cash.listCashSessions(db, filters),
     listCashMovements: (filters) => cash.listCashMovements(db, filters),
     getCashStatus: (date) => cash.getCashStatus(db, date),
@@ -255,7 +255,7 @@ const COMMAND_MAP = Object.freeze({
   creditor_statement: (sys, p) => sys.creditorStatement(p.creditor_name, p),
 
   get_cash_preview: (sys, p) => sys.getCashPreview(p?.date),
-  close_cash_session: (sys, p) => sys.closeCashSession(p),
+  close_cash_session: (sys, p, user) => sys.closeCashSession(p, user),
   list_cash_sessions: (sys, p) => sys.listCashSessions(p),
   list_cash_movements: (sys, p) => sys.listCashMovements(p),
   get_cash_status: (sys, p) => sys.getCashStatus(p?.date),
@@ -309,6 +309,14 @@ const AUDIT_SUCCESS_COMMANDS = new Set([
   'create_backup', 'restore_backup', 'run_scheduled_backup', 'set_auto_backup_enabled', 'clear_process_log',
   'clear_auth_audit', 'close_fiscal_year',
 ]);
+// Money/stock creation commands that honour client idempotency keys. The
+// dispatcher injects the authenticated actor id (internal field) so the
+// service layer can scope each key to (command, actor, key) atomically.
+const IDEMPOTENT_CREATE_COMMANDS = new Set([
+  'create_sale', 'create_purchase', 'create_cogs_entry', 'create_wastage_entry',
+  'create_expense', 'create_funding', 'create_asset', 'create_withdrawal',
+  'settle_withdrawal', 'create_liability', 'record_liability_payment', 'close_cash_session',
+]);
 const SCHEDULED_BACKUP_INVOCATION = Symbol('scheduled-backup-invocation');
 
 function errorDetails(error) {
@@ -350,7 +358,10 @@ function dispatchCommand(dbPath, command, payload = {}, context = {}) {
         throw new AppError('PERMISSION_DENIED', 'ليس لديك صلاحية لتنفيذ هذه العملية');
       }
     }
-    const data = handler(sys, request, authUser, context);
+    const requestForHandler = IDEMPOTENT_CREATE_COMMANDS.has(command) && authUser
+      ? { ...request, _idem_actor_id: authUser.id }
+      : request;
+    const data = handler(sys, requestForHandler, authUser, context);
     if (AUDIT_SUCCESS_COMMANDS.has(command)) {
       try {
         sys.logEvent({

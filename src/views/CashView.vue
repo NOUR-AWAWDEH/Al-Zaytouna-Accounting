@@ -1,9 +1,10 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
-import { call } from '../api/bridge.js';
+import { call, createFormIntent } from '../api/bridge.js';
+import { authState } from '../auth/state.js';
 import { ar } from '../i18n/ar.js';
 import { addDaysIso, formatDate, formatMoney, referenceTypeLabel } from '../utils/format.js';
-import { defaultEntryDate, notifyError, notifyInfo, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
+import { defaultEntryDate, isIdempotencyConflict, IDEMPOTENCY_ALREADY_SAVED_MESSAGE, notifyError, notifyInfo, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
 import PageHeader from '../components/PageHeader.vue';
 import StatCard from '../components/StatCard.vue';
 import DataTable from '../components/DataTable.vue';
@@ -28,6 +29,8 @@ const confirmModalOpen = ref(false);
 const missedStatus = ref(null);
 const closeMethod = ref('actual');
 const allowCombinedChecked = ref(false);
+const closeIntent = createFormIntent();
+const isOwner = computed(() => authState.user?.role === 'owner');
 
 const isDerived = computed(() => closeMethod.value === 'derived');
 const skippedDays = computed(() => preview.value?.skipped_unclosed_days || []);
@@ -86,6 +89,7 @@ const canSubmitClose = computed(() => {
     if (computedDifference.value !== 0 && !differenceNote.value.trim()) return false;
   }
   if (skippedDays.value.length && !allowCombinedChecked.value) return false;
+  if (skippedDays.value.length && !isOwner.value) return false;
   return reviewedChecked.value;
 });
 
@@ -98,6 +102,7 @@ const closeBlockedReason = computed(() => {
     if (computedDifference.value !== 0 && !differenceNote.value.trim()) return ar.cash.differenceNoteRequired;
   }
   if (skippedDays.value.length && !allowCombinedChecked.value) return ar.cash.combinedRequired;
+  if (skippedDays.value.length && !isOwner.value) return 'الإغلاق المجمّع للأيام السابقة متاح للمالك فقط؛ أغلق الأيام السابقة منفصلة أو اطلب من المالك إقفال هذا التاريخ';
   if (!reviewedChecked.value) return 'يرجى تأكيد مراجعة نتيجة التسوية المعروضة أعلاه قبل الإقفال';
   return '';
 });
@@ -154,6 +159,7 @@ function resetCloseForm() {
   reviewedChecked.value = false;
   closeMethod.value = 'actual';
   allowCombinedChecked.value = false;
+  closeIntent.rotate();
 }
 
 async function loadSessions() {
@@ -221,7 +227,7 @@ function openConfirmClose() {
 }
 
 async function submitClose() {
-  if (!preview.value || preview.value.already_closed) return;
+  if (!preview.value || preview.value.already_closed || closing.value) return;
   closing.value = true;
   try {
     const payload = isDerived.value
@@ -235,10 +241,9 @@ async function submitClose() {
           date: selectedDate.value,
           actual_balance: actualAgorots.value,
           difference_note: differenceNote.value.trim(),
-          allow_skipped_days: skippedDays.value.length > 0,
           as_of: defaultEntryDate(),
         };
-    await call('close_cash_session', payload);
+    await call('close_cash_session', closeIntent.withKey(payload));
     notifySuccess(ar.cash.closeSuccess);
     confirmModalOpen.value = false;
     await refreshAll();
@@ -250,7 +255,11 @@ async function submitClose() {
       await loadPreview();
     }
   } catch (err) {
-    notifyError(err);
+    if (isIdempotencyConflict(err)) {
+      notifySuccess(IDEMPOTENCY_ALREADY_SAVED_MESSAGE);
+    } else {
+      notifyError(err);
+    }
     confirmModalOpen.value = false;
     await loadPreview();
   } finally {

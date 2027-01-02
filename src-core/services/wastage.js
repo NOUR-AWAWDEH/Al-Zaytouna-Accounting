@@ -3,6 +3,7 @@ import { withTransaction } from '../db/connection.js';
 import { assertValidDate, postJournal, voidJournal } from '../accounting/journal.js';
 import { AppError, errors } from '../errors.js';
 import { assertDateEditable, dateRangeFilter, normalizeText } from './helpers.js';
+import { beginIdempotentCreate, recordIdempotency } from './idempotency.js';
 import { recomputeInventoryFromMovements } from './purchases.js';
 
 const WASTAGE_REFERENCE_TYPE = 'wastage';
@@ -115,6 +116,10 @@ export function createWastageEntry(db, data) {
   const category = assertCategory(data.category);
   const notes = normalizeText(data.notes);
   return withTransaction(db, () => {
+    const idempotency = beginIdempotentCreate(db, 'create_wastage_entry', data);
+    if (idempotency?.existing) {
+      return listWastageEntries(db, { includeVoided: true }).find((e) => e.id === idempotency.existing.reference_id);
+    }
     assertDateEditable(db, wasteDate);
     const lines = validateLines(db, data.items ?? data.lines);
     const totalCost = lines.reduce((s, l) => s + l.totalCost, 0);
@@ -152,6 +157,7 @@ export function createWastageEntry(db, data) {
       });
     }
     recomputeInventoryFromMovements(db);
+    recordIdempotency(db, idempotency, { referenceType: 'wastage', referenceId: entryId });
     return listWastageEntries(db).find((e) => e.id === entryId);
   });
 }

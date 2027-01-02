@@ -1,9 +1,9 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
-import { call } from '../api/bridge.js';
+import { call, createFormIntent } from '../api/bridge.js';
 import { ar } from '../i18n/ar.js';
 import { formatDate, formatMoney, ensureDateInRange, resolvePresetRange, effectiveTodayIso, monthStartIso, yearStartIso } from '../utils/format.js';
-import { defaultEntryDate, isDateValidForEntry, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
+import { defaultEntryDate, isDateValidForEntry, isIdempotencyConflict, IDEMPOTENCY_ALREADY_SAVED_MESSAGE, notifyError, notifySuccess, positiveAmountAgorots, startDate } from '../stores/app.js';
 import { sumBy, countByMethod } from '../utils/aggregate.js';
 import PageHeader from '../components/PageHeader.vue';
 import StatCard from '../components/StatCard.vue';
@@ -20,6 +20,7 @@ const editingId = ref(null);
 const rows = ref([]);
 const summaries = ref({ daily: null, monthly: null, annual: null });
 
+const saleIntent = createFormIntent();
 const form = ref(emptyForm());
 function emptyForm() {
   return { date: defaultEntryDate(), product_name: '', amount: '', payment_method: 'cash', notes: '' };
@@ -106,9 +107,11 @@ function startEdit(row) {
 function cancelEdit() {
   editingId.value = null;
   form.value = emptyForm();
+  saleIntent.rotate();
 }
 
 async function submitForm() {
+  if (saving.value) return;
   if (!isDateValidForEntry(form.value.date)) {
     notifyError(ar.messages.dateBeforeStart);
     return;
@@ -131,7 +134,7 @@ async function submitForm() {
       await call('update_sale', { id: editingId.value, ...payload });
       notifySuccess(ar.messages.saleUpdated);
     } else {
-      await call('create_sale', payload);
+      await call('create_sale', saleIntent.withKey(payload));
       notifySuccess(ar.messages.saleSaved);
     }
     const savedDate = form.value.date;
@@ -139,7 +142,13 @@ async function submitForm() {
     range.value = ensureDateInRange(range.value, savedDate);
     await refreshAll();
   } catch (err) {
-    notifyError(err);
+    if (isIdempotencyConflict(err)) {
+      notifySuccess(IDEMPOTENCY_ALREADY_SAVED_MESSAGE);
+      cancelEdit();
+      await refreshAll();
+    } else {
+      notifyError(err);
+    }
   } finally {
     saving.value = false;
   }

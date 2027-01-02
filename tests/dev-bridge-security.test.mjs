@@ -6,6 +6,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { executeCommandRaw } from './helpers.mjs';
 
 const PROJECT_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const BRIDGE = join(PROJECT_ROOT, 'server', 'dev-bridge.mjs');
@@ -124,19 +125,39 @@ describe('dev bridge security (Fix 2)', () => {
     assert.equal(api.headers.get('access-control-allow-origin'), ALLOWED_ORIGIN);
   });
 
-  it('protects dev-session token endpoints with the same secret and origin rules', async () => {
+  it('blocks first-owner creation over the dev bridge even with secret and allowed origin', async () => {
     const owner = {
       username: 'fake-owner-for-bridge-test',
       display_name: 'Fake Owner',
       password: 'fake-but-strong-password-123',
     };
-    const created = await request('/api', {
+    const blocked = await request('/api', {
       method: 'POST', origin: ALLOWED_ORIGIN, secret,
       body: { command: 'auth_create_initial_owner', payload: owner },
     });
-    assert.equal(created.status, 200);
-    assert.equal(created.json.ok, true);
-    const refreshToken = created.json.data.refresh_token;
+    assert.equal(blocked.status, 403);
+    assert.equal(blocked.json.ok, false);
+    assert.equal(blocked.json.error.code, 'DEV_BRIDGE_SETUP_FORBIDDEN');
+
+    const status = await request('/api', {
+      method: 'POST', origin: ALLOWED_ORIGIN, secret,
+      body: { command: 'auth_setup_status', payload: {} },
+    });
+    assert.equal(status.json.data.needs_setup, true, 'blocked HTTP setup created no owner');
+
+    // The trusted desktop/core channel still creates the first owner exactly once.
+    const direct = executeCommandRaw(join(dir, 'temp-test.sqlite'), 'auth_create_initial_owner', owner);
+    assert.equal(direct.ok, true, direct.error?.message_ar);
+  });
+
+  it('protects dev-session token endpoints with the same secret and origin rules', async () => {
+    const login = await request('/api', {
+      method: 'POST', origin: ALLOWED_ORIGIN, secret,
+      body: { command: 'auth_login', payload: { username: 'fake-owner-for-bridge-test', password: 'fake-but-strong-password-123' } },
+    });
+    assert.equal(login.status, 200);
+    assert.equal(login.json.ok, true);
+    const refreshToken = login.json.data.refresh_token;
     assert.ok(refreshToken);
 
     const noSecretGet = await request('/dev-session/token', { origin: ALLOWED_ORIGIN });

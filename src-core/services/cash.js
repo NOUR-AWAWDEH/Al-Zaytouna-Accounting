@@ -1,6 +1,7 @@
 import { errors } from '../errors.js';
 import { assertValidDate, cashDifferenceLines, getCashBalance, postJournal } from '../accounting/journal.js';
 import { assertDateEditable, assertFiscalYearEditable, dateRangeFilter, lastClosedSessionDate, normalizeText } from './helpers.js';
+import { beginIdempotentCreate, recordIdempotency } from './idempotency.js';
 import { withTransaction } from '../db/connection.js';
 
 /** Non-negative integer amount in agorots (physical cash cannot be negative). */
@@ -118,17 +119,19 @@ export function getCashPreview(db, date) {
  *    derived balance is stored as derived, never as counted cash, and a
  *    note explaining the derivation is always required.
  *  - 'combined': closing this date absorbs earlier unclosed days that have
- *    cash movements. Requires allow_skipped_days === true (the UI only sends
- *    it after an explicit confirmation naming the skipped dates); otherwise
- *    the close is rejected and nothing is written. No reopening is offered:
- *    a closed session is immutable.
+ *    cash movements. This is owner-only: the authenticated actor must have
+ *    role 'owner' (passed by the dispatcher as `actor`, never read from the
+ *    client payload). The legacy client boolean `allow_skipped_days` is
+ *    ignored entirely, so an accountant API caller cannot bypass the rule by
+ *    setting it. In-process trusted callers (tests/seed) pass an explicit
+ *    actor such as { role: 'owner' }; a missing actor is not an owner.
+ *    Otherwise the close is rejected and nothing is written. No reopening is
+ *    offered: a closed session is immutable.
  */
-export function closeCashSession(db, data = {}) {
+export function closeCashSession(db, data = {}, actor = null) {
   const sessionDate = assertValidDate(db, data.date ?? data.session_date);
   const note = normalizeText(data.difference_note ?? data.differenceNote ?? '');
-  const allowSkippedDays = Boolean(
-    data.allow_skipped_days ?? data.allowSkippedDays ?? data.allow_combined ?? data.allowCombined ?? data.combined ?? false,
-  );
+  const isOwnerActor = actor?.role === 'owner';
   const explicitMethod = normalizeClosingMethod(
     data.closing_method ?? data.closingMethod ?? data.method ?? data.actual_source ?? data.actualSource,
   );
@@ -139,12 +142,16 @@ export function closeCashSession(db, data = {}) {
   const asOf = asOfRaw ? assertValidDate(db, asOfRaw) : new Date().toISOString().slice(0, 10);
 
   return withTransaction(db, () => {
+    const idempotency = beginIdempotentCreate(db, 'close_cash_session', data);
+    if (idempotency?.existing) {
+      return db.prepare('SELECT * FROM cash_sessions WHERE id = ?').get(idempotency.existing.reference_id);
+    }
     const preview = getCashPreview(db, sessionDate);
     if (preview.already_closed) throw errors.alreadyClosed(sessionDate);
     assertFiscalYearEditable(db, sessionDate);
     const skipped = preview.skipped_unclosed_days ?? [];
-    if (skipped.length > 0 && !allowSkippedDays) {
-      throw errors.skippedUnclosedDays(skipped.map((d) => d.date));
+    if (skipped.length > 0 && !isOwnerActor) {
+      throw errors.combinedCloseOwnerOnly(skipped.map((d) => d.date));
     }
 
     let method = explicitMethod;
@@ -233,6 +240,7 @@ export function closeCashSession(db, data = {}) {
         lines: cashDifferenceLines(difference),
       });
     }
+    recordIdempotency(db, idempotency, { referenceType: 'cash_session', referenceId: id });
     return db.prepare('SELECT * FROM cash_sessions WHERE id = ?').get(id);
   });
 }

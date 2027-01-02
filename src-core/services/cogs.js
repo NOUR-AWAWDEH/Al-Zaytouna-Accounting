@@ -3,6 +3,7 @@ import { withTransaction } from '../db/connection.js';
 import { assertValidDate, postJournal, voidJournal } from '../accounting/journal.js';
 import { AppError, errors } from '../errors.js';
 import { assertDateEditable, dateRangeFilter, normalizeText } from './helpers.js';
+import { beginIdempotentCreate, recordIdempotency } from './idempotency.js';
 import { recomputeInventoryFromMovements } from './purchases.js';
 
 const COGS_REFERENCE_TYPE = 'cogs_consumption';
@@ -60,6 +61,14 @@ export function createCogsEntry(db, data) {
   const entryDate = assertValidDate(db, data.date ?? data.entry_date);
   const notes = normalizeText(data.notes);
   return withTransaction(db, () => {
+    const idempotency = beginIdempotentCreate(db, 'create_cogs_entry', data);
+    if (idempotency?.existing) {
+      const entry = db.prepare('SELECT * FROM cogs_entries WHERE id = ?').get(idempotency.existing.reference_id);
+      return {
+        ...entry,
+        lines: db.prepare('SELECT * FROM cogs_entry_lines WHERE cogs_entry_id = ? ORDER BY id').all(entry.id),
+      };
+    }
     assertDateEditable(db, entryDate);
     const lines = validateLines(db, data.items);
     const totalCost = lines.reduce((s, l) => s + l.totalCost, 0);
@@ -91,6 +100,7 @@ export function createCogsEntry(db, data) {
       ],
     });
     recomputeInventoryFromMovements(db);
+    recordIdempotency(db, idempotency, { referenceType: 'cogs_consumption', referenceId: entryId });
     return listCogsEntries(db).find((e) => e.id === entryId);
   });
 }
