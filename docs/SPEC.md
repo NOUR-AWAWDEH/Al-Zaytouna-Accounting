@@ -1134,6 +1134,15 @@ Login hardening (approved 2027-01-02):
 - Anti-enumeration login: all credential failures (unknown username, inactive user, wrong password, locked account, malformed input) return the exact same `INVALID_CREDENTIALS` Arabic message. Unknown/inactive usernames and malformed inputs run dummy scrypt work, and failed verifications burn both v2 and v1 work so response timing does not reveal whether a username exists or a legacy hash is present. Locked accounts still verify the supplied password before returning the generic error.
 - `tests/auth.test.mjs` checks v2 hashes, legacy v1 verification/upgrade, uniform errors/timing, and no lock/status leak.
 
+User deletion (approved 2027-01-02):
+
+- Owner-only command `delete_user` accepts `{ user_id }`, hard-deletes the user row, and returns `{ deleted: true, id }`; it is registered in `OWNER_ONLY` permissions. Non-owners receive `PERMISSION_DENIED`.
+- Guards: the currently signed-in user cannot delete their own account (`SELF_DELETE_FORBIDDEN`), and the last active owner cannot be deleted (`LAST_ACTIVE_OWNER`); unknown IDs return `USER_NOT_FOUND`. Multiple active owners are allowed, so one owner can delete another owner while at least one active owner remains.
+- Deleting a user removes their refresh tokens through `ON DELETE CASCADE`; their existing access tokens fail because the user row no longer exists, and the username can be reused.
+- Security and financial audit history is preserved: `auth_audit_log.user_id` becomes `NULL` (`ON DELETE SET NULL`) while actor username/display-name snapshots are stored in `metadata_json` (added automatically to new events and backfilled for existing rows before deletion); `listAuthAudit` falls back to them. `money_audit_log.actor_user_id` becomes `NULL` while all actor snapshot columns remain unchanged. The append-only trigger permits only that FK nullification and rejects any other UPDATE/DELETE with `MONEY_AUDIT_APPEND_ONLY`; older databases are migrated on open.
+- `UsersView.vue` adds a confirmed «حذف» action per user (disabled for the current user), Arabic success/error messages, and a `user_deleted` security audit event.
+- Acceptance tests in `tests/auth.test.mjs` cover successful deletion, access revocation, preserved security/money audit history, self-deletion/last-owner protection, and non-owner denial.
+
 Suggested project structure (historical; actual implementation uses `src/auth/state.js`, `src/auth/sessionStore.js`, `src-core/auth/key-provider.js`, and `src-core/services/auth.js`):
 
 ```text
@@ -1707,3 +1716,4 @@ This index maps approved decisions to their current location; the archive remain
 | 2027-01-02 | Sales Breakdown grouped by optional `product_name`, unnamed sales under Arabic «غير محدد» — approved, implementation tracked in `TASKS.md` | `SPEC.md` §5.14/§5.14.1; `TASKS.md` |
 | 2027-01-02 | Sidebar navigation: Withdrawals moved from التمويل والديون والأصول to العمليات اليومية | `SPEC.md` §10.1; `README.md`; `CHANGELOG.md` |
 | 2027-01-02 | Sidebar navigation: new الأدوات group added; تحليل التسعير moved to it from التقارير والحسابات | `SPEC.md` §10.1; `README.md`; `CHANGELOG.md` |
+| 2027-01-02 | User deletion: owner-only `delete_user` hard delete with self/last-owner guards and preserved audit history | `SPEC.md` §5.15; `docs/SECURITY.md`; `CHANGELOG.md` |

@@ -4,7 +4,7 @@ This document records approved work by date. Per the documentation agreement, da
 
 The original file with its detailed task history is preserved unchanged at [`archive/projectTasks.md`](archive/projectTasks.md).
 
-**Current verification baseline:** `npm test` passes **187/187 tests across 39 suites** after the 2027-01-02 periodic P&L alignment follow-up. The documentation refactor alone was verified at 186/186 and changed documentation only.
+**Current verification baseline:** `npm test` passes **189/189 tests across 39 suites** after the 2027-01-02 user deletion addition. Earlier checkpoints: 187/187 after the periodic P&L alignment follow-up, and 186/186 for the documentation-only refactor.
 
 ---
 
@@ -59,6 +59,13 @@ The original file with its detailed task history is preserved unchanged at [`arc
 
 - Added **الأدوات** (`tools`) group to `ar.navGroups` (between التقارير والحسابات and النظام) and moved **تحليل التسعير** (Pricing Analysis) into it from **التقارير والحسابات** (`ar.nav` index order unchanged; presentational `group` only).
 - Updated `docs/SPEC.md` §10.1 and `README.md` to match (7 groups, 16 pages).
+
+### User Deletion in User Management (approved 2027-01-02)
+
+- Added owner-only `delete_user` command (`{ user_id }` → `{ deleted: true, id }`): hard-deletes the user row, refuses self-deletion (`SELF_DELETE_FORBIDDEN`) and deleting the last active owner (`LAST_ACTIVE_OWNER`), and rejects non-owners with `PERMISSION_DENIED`.
+- Refresh tokens are removed by `ON DELETE CASCADE`; existing access tokens fail because the user no longer exists. Security audit rows keep actor snapshots via `metadata_json` fallback and newly recorded actor snapshots; money audit rows keep all snapshot fields when `actor_user_id` becomes `NULL`. `trg_money_audit_no_update` now permits only that FK nullification (unchanged columns) and still rejects all other UPDATEs/DELETEs with `MONEY_AUDIT_APPEND_ONLY`; legacy databases migrate on open.
+- `UsersView.vue` adds a confirmed **حذف** action (disabled for the current user), Arabic messages, a `user_deleted` audit event, and `tests/auth.test.mjs` coverage for deletion, revoked access, preserved audit history, and guards.
+- Verification recorded at the time: full suite **189/189** across 39 suites; Security/money-audit trail tests did not regress (`MONEY_AUDIT_APPEND_ONLY` still blocks content edits/deletes).
 
 ---
 
