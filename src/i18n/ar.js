@@ -11,15 +11,17 @@ export const ar = {
   },
 
   // Sidebar sections, in workflow order: overview, daily recording, money and
-  // obligations, closings, reporting, then system administration. Items below
-  // stay in their historic array order (several views use ar.nav[n] by index);
-  // the `group` field only decides which heading the sidebar renders them under.
+  // obligations, closings, reporting, tools, then system administration. Items
+  // below stay in their historic array order (several views use ar.nav[n] by
+  // index); the `group` field only decides which heading the sidebar renders
+  // them under.
   navGroups: [
     { key: 'main', label: 'الرئيسية' },
     { key: 'daily', label: 'العمليات اليومية' },
     { key: 'finance', label: 'التمويل والديون والأصول' },
     { key: 'closing', label: 'النقدية والإقفالات' },
     { key: 'reports', label: 'التقارير والحسابات' },
+    { key: 'tools', label: 'الأدوات' },
     { key: 'system', label: 'النظام' },
   ],
 
@@ -36,7 +38,7 @@ export const ar = {
     { key: 'cash', label: 'إدارة النقدية', icon: 'cash', group: 'closing' },
     { key: 'fiscalYears', label: 'السنوات المالية', icon: 'calendar', group: 'closing' },
     { key: 'reports', label: 'التقارير', icon: 'reports', group: 'reports' },
-    { key: 'pricing', label: 'تحليل التسعير', icon: 'pricing', group: 'reports' },
+    { key: 'pricing', label: 'تحليل التسعير', icon: 'pricing', group: 'tools' },
     { key: 'accounts', label: 'دليل الحسابات', icon: 'accounts', group: 'reports' },
     { key: 'settings', label: 'الإعدادات', icon: 'settings', group: 'system' },
     { key: 'users', label: 'إدارة المستخدمين', icon: 'users', group: 'system' },
