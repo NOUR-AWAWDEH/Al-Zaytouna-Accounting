@@ -50,6 +50,11 @@ The original file with its detailed task history is preserved unchanged at [`arc
 - Net profit is unchanged mathematically and now verified equal to `annual_profit_and_loss` for the same period; totals expose `sales_revenue`, `other_income`, `operating_expenses`, and `operating_result` alongside existing `revenue`, `cogs`, `gross_profit`, `expenses`, and `net`.
 - Verification recorded at the time: new regression test in `tests/reports-enhancements.test.mjs`; full suite **187/187** across 39 suites.
 
+### Sidebar Navigation — Withdrawals under Daily Operations (approved 2027-01-02)
+
+- Moved **السحوبات** (Withdrawals) from the **التمويل والديون والأصول** group to the **العمليات اليومية** group in `src/i18n/ar.js` (`ar.nav` index order unchanged; presentational `group` only). Sidebar order within daily operations: المبيعات، المشتريات، الهالك والفاقد، المصروفات، السحوبات.
+- Updated `docs/SPEC.md` §10.1 and `README.md` to match.
+
 ---
 
 ## 2027-01-01 — approved
