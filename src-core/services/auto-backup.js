@@ -1,4 +1,5 @@
-import { existsSync, readdirSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, unlinkSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { createBackup, normalizeUserPath } from './backup.js';
 import { getSetting, setSetting, withTransaction } from '../db/connection.js';
@@ -57,6 +58,39 @@ export function listAutoBackupFiles(folder) {
     .map((e) => ({ name: e.name, path: join(dir, e.name), date: parseAutoBackupFileName(e.name) }))
     .filter((f) => f.date instanceof Date)
     .sort((a, b) => a.date - b.date);
+}
+
+/**
+ * Restricts an automatic-backup folder (e.g. C:\Backup) to the current Windows
+ * user, SYSTEM, and Administrators. Folders created under C:\ inherit
+ * Authenticated Users:Modify, which would let other local accounts read or
+ * tamper with full database backups. Best effort: backup creation must still
+ * work if the ACL cannot be applied (e.g. non-NTFS or non-Windows).
+ */
+export function hardenBackupFolderPermissions(folder) {
+  if (process.platform !== 'win32') return { hardened: false, reason: 'unsupported_platform' };
+  const dir = resolve(normalizeUserPath(folder));
+  if (!existsSync(dir)) return { hardened: false, reason: 'missing' };
+  const whoami = spawnSync('whoami.exe', ['/user', '/fo', 'csv', '/nh'], {
+    encoding: 'utf8', windowsHide: true,
+  });
+  const sidMatch = /(S-\d+(?:-\d+)+)/.exec(whoami.status === 0 ? whoami.stdout : '');
+  if (!sidMatch) return { hardened: false, reason: 'user_sid_unavailable' };
+  // Reset first so explicit ACEs (e.g. a pre-existing broad grant) are removed
+  // before disabling inheritance and granting only the restricted principals.
+  const reset = spawnSync('icacls.exe', [dir, '/reset'], { encoding: 'utf8', windowsHide: true });
+  if (reset.status !== 0) return { hardened: false, reason: 'icacls_failed' };
+  const result = spawnSync('icacls.exe', [
+    dir,
+    '/inheritance:r',
+    '/grant:r', `*${sidMatch[1]}:(OI)(CI)F`,
+    '/grant:r', '*S-1-5-18:(OI)(CI)F',
+    '/grant:r', '*S-1-5-32-544:(OI)(CI)F',
+    '/C',
+  ], { encoding: 'utf8', windowsHide: true });
+  return result.status === 0
+    ? { hardened: true }
+    : { hardened: false, reason: 'icacls_failed' };
 }
 
 export function hasAutoBackupForDate(folder, date) {
@@ -163,6 +197,9 @@ export function runScheduledBackup(db, dbPath, options = {}) {
       folder, scheduled_time: cfg.scheduled_time, settings: cfg,
     };
   }
+
+  try { mkdirSync(folder, { recursive: true }); } catch { /* createBackup reports the Arabic path error */ }
+  hardenBackupFolderPermissions(folder);
 
   let created;
   try {

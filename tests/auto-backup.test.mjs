@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { makeTempContext, executeCommand, assertIntegrity } from './helpers.mjs';
@@ -41,6 +42,34 @@ describe('Scheduled daily automatic backup — naming and decision logic', () =>
       { due: false, reason: 'already_done' },
     );
   });
+
+  it('restricts automatic-backup folder ACLs to the current user, SYSTEM, and Administrators on Windows',
+    { skip: process.platform !== 'win32' }, (t) => {
+      const ctx = makeTempContext(t);
+      const folder = ctx.path('AclBackup');
+      mkdirSync(folder, { recursive: true });
+      const broad = spawnSync('icacls.exe', [
+        folder,
+        '/grant', '*S-1-5-11:(OI)(CI)M',
+        '/grant', '*S-1-1-0:(OI)(CI)M',
+      ], { encoding: 'utf8', windowsHide: true });
+      assert.equal(broad.status, 0);
+      const result = autoBackup.hardenBackupFolderPermissions(folder);
+      assert.equal(result.hardened, true);
+      const escaped = folder.replace(/'/g, "''");
+      const psEnv = { ...process.env };
+      delete psEnv.PSModulePath;
+      const acl = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+        `(Get-Acl -LiteralPath '${escaped}').Access | ForEach-Object { $_.IdentityReference.Translate([System.Security.Principal.SecurityIdentifier]).Value }`,
+      ], { encoding: 'utf8', windowsHide: true, env: psEnv });
+      assert.equal(acl.status, 0, acl.stderr);
+      const sids = acl.stdout.trim().split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+      assert.ok(!sids.includes('S-1-5-11'), 'Authenticated Users must not have access');
+      assert.ok(!sids.includes('S-1-1-0'), 'Everyone must not have access');
+      assert.ok(sids.includes('S-1-5-18'), 'SYSTEM keeps access');
+      assert.ok(sids.includes('S-1-5-32-544'), 'Administrators keep access');
+      assert.equal(sids.length, 3, `unexpected extra principals: ${sids.join(', ')}`);
+    });
 
   it('seeds safe defaults: disabled, 13:00, C:\\Backup, 30 days', (t) => {
     const ctx = makeTempContext(t);

@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { randomBytes, scryptSync } from 'node:crypto';
 import {
   executeCommandRaw, makeTempContext, createSystem,
 } from './helpers.mjs';
@@ -45,10 +46,11 @@ describe('Local authentication and role authorization', () => {
     const dbPath = ctx.path('auth-lockout.sqlite');
     setupOwner(dbPath);
     const sys = ctx.open('auth-lockout.sqlite');
-    const stored = sys.rawDb.prepare('SELECT password_hash, password_salt FROM users').get();
+    const stored = sys.rawDb.prepare('SELECT password_hash, password_salt, password_version FROM users').get();
     assert.notEqual(stored.password_hash, OWNER.password);
     assert.match(stored.password_hash, /^[\da-f]{128}$/);
     assert.match(stored.password_salt, /^[\da-f]{32}$/);
+    assert.equal(Number(stored.password_version), 2);
     sys.close();
 
     for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -66,6 +68,99 @@ describe('Local authentication and role authorization', () => {
     assert.ok(Date.parse(auditSys.rawDb.prepare('SELECT locked_until FROM users').get().locked_until) > Date.now());
     assert.ok(audit.every((row) => !row.metadata_json.includes(OWNER.password)));
     auditSys.close();
+  });
+
+  it('verifies legacy v1 hashes and upgrades them to stronger v2 on successful login', (t) => {
+    const ctx = makeTempContext(t);
+    const dbPath = ctx.path('auth-legacy-hash.sqlite');
+    setupOwner(dbPath);
+    const legacySalt = randomBytes(16);
+    const legacyHash = scryptSync(OWNER.password, legacySalt, 64, {
+      N: 16_384, r: 8, p: 1, maxmem: 64 * 1024 * 1024,
+    });
+    const sys = ctx.open('auth-legacy-hash.sqlite');
+    sys.rawDb.prepare(`UPDATE users SET password_hash = ?, password_salt = ?, password_version = 1`).run(
+      legacyHash.toString('hex'), legacySalt.toString('hex'),
+    );
+    sys.close();
+
+    const wrong = command(dbPath, 'auth_login', { username: OWNER.username, password: 'wrong-password' });
+    assert.equal(wrong.error.code, 'INVALID_CREDENTIALS');
+    let check = ctx.open('auth-legacy-hash.sqlite');
+    assert.equal(Number(check.rawDb.prepare('SELECT password_version FROM users').get().password_version), 1);
+    check.close();
+
+    const login = command(dbPath, 'auth_login', OWNER);
+    assert.equal(login.ok, true, login.error?.message_ar);
+    check = ctx.open('auth-legacy-hash.sqlite');
+    const upgraded = check.rawDb.prepare('SELECT password_hash, password_salt, password_version FROM users').get();
+    assert.equal(Number(upgraded.password_version), 2);
+    assert.notEqual(upgraded.password_hash, legacyHash.toString('hex'));
+    assert.notEqual(upgraded.password_salt, legacySalt.toString('hex'));
+    check.close();
+
+    const again = command(dbPath, 'auth_login', OWNER);
+    assert.equal(again.ok, true, again.error?.message_ar);
+  });
+
+  it('uses uniform errors and comparable work for unknown usernames, wrong passwords, and locked accounts', (t) => {
+    const ctx = makeTempContext(t);
+    const dbPath = ctx.path('auth-enumeration.sqlite');
+    setupOwner(dbPath);
+    const ownerSession = command(dbPath, 'auth_login', OWNER);
+    assert.equal(ownerSession.ok, true);
+    const inactive = command(dbPath, 'create_user', {
+      username: 'inactive-user',
+      display_name: 'موقوف',
+      password: 'inactive-strong-password-123',
+      role: 'read_only',
+    }, ownerSession.data.access_token);
+    assert.equal(inactive.ok, true, inactive.error?.message_ar);
+    const disabled = command(dbPath, 'update_user', {
+      id: inactive.data.id,
+      display_name: inactive.data.display_name,
+      role: inactive.data.role,
+      is_active: false,
+    }, ownerSession.data.access_token);
+    assert.equal(disabled.ok, true, disabled.error?.message_ar);
+
+    const timeIt = (payload) => {
+      const started = process.hrtime.bigint();
+      const result = command(dbPath, 'auth_login', payload);
+      const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
+      return { result, elapsedMs };
+    };
+
+    const unknown = timeIt({ username: 'no-such-username', password: 'wrong-password' });
+    const wrong = timeIt({ username: OWNER.username, password: 'wrong-password' });
+    const inactiveAttempt = timeIt({ username: 'inactive-user', password: 'wrong-password' });
+    const expected = 'اسم المستخدم أو كلمة المرور غير صحيحة';
+    for (const attempt of [unknown, wrong, inactiveAttempt]) {
+      assert.equal(attempt.result.ok, false);
+      assert.equal(attempt.result.error.code, 'INVALID_CREDENTIALS');
+      assert.equal(attempt.result.error.message_ar, expected);
+      assert.ok(attempt.elapsedMs > 150, `expected scrypt work, got ${attempt.elapsedMs.toFixed(1)}ms`);
+    }
+    const times = [unknown.elapsedMs, wrong.elapsedMs, inactiveAttempt.elapsedMs];
+    assert.ok(Math.max(...times) / Math.min(...times) < 2.5,
+      `failure timings differ too much: ${times.map((v) => v.toFixed(1)).join(', ')}ms`);
+
+    for (let i = 0; i < 4; i += 1) {
+      command(dbPath, 'auth_login', { username: OWNER.username, password: 'wrong-password' });
+    }
+    const locked = timeIt(OWNER);
+    assert.equal(locked.result.ok, false);
+    assert.equal(locked.result.error.code, 'INVALID_CREDENTIALS');
+    assert.equal(locked.result.error.message_ar, expected);
+
+    const lockedWrong = timeIt({ username: OWNER.username, password: 'wrong-password' });
+    assert.equal(lockedWrong.result.error.code, 'INVALID_CREDENTIALS');
+    assert.equal(lockedWrong.result.error.message_ar, expected);
+
+    // The inactive user stayed inactive and the lockout did not create sessions.
+    const users = command(dbPath, 'list_users', {}, ownerSession.data.access_token);
+    assert.equal(users.data.length, 2);
+    assert.equal(users.data.find((user) => user.username === 'inactive-user').is_active, false);
   });
 
   it('issues expiring signed access tokens and rejects tampering', (t) => {

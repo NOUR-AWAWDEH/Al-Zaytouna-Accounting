@@ -1,7 +1,9 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { AppError } from '../errors.js';
 import { withTransaction } from '../db/connection.js';
-import { hashPassword, validatePassword, verifyPassword } from '../auth/password.js';
+import {
+  hashPassword, passwordNeedsRehash, validatePassword, verifyDummyPassword, verifyPassword,
+} from '../auth/password.js';
 import { authTokenConstants, issueAccessToken, verifyAccessToken } from '../auth/jwt.js';
 import { ROLE, ROLE_LABELS, visiblePermissions } from '../auth/permissions.js';
 
@@ -105,6 +107,9 @@ export function createInitialOwner(db, data) {
 export function login(db, data) {
   let username = '';
   try { username = normalizeUsername(data?.username); } catch { /* use the same public error for all credential failures */ }
+  // Every credential failure returns this exact error and performs comparable
+  // scrypt work, so clients cannot distinguish unknown usernames, disabled
+  // accounts, wrong passwords, or locked accounts.
   const genericError = () => new AppError('INVALID_CREDENTIALS', 'اسم المستخدم أو كلمة المرور غير صحيحة');
 
   const result = withTransaction(db, () => {
@@ -113,16 +118,22 @@ export function login(db, data) {
       ? db.prepare('SELECT * FROM users WHERE username = ?').get(username)
       : null;
     if (!user || !user.is_active) {
+      verifyDummyPassword();
       audit(db, null, 'login_failed', false, 'INVALID_CREDENTIALS', 'فشلت محاولة تسجيل الدخول', { username });
       return { failure: 'INVALID_CREDENTIALS' };
     }
 
+    // Always verify the password first (even while locked) so timing does not
+    // reveal account existence or lock status.
+    const passwordOk = verifyPassword(
+      data?.password, user.password_salt, user.password_hash, user.password_version,
+    );
     if (user.locked_until && Date.parse(user.locked_until) > now) {
       audit(db, user.id, 'login_locked', false, 'ACCOUNT_LOCKED', 'الحساب مقفل مؤقتاً بعد محاولات دخول فاشلة');
-      return { failure: 'ACCOUNT_LOCKED' };
+      return { failure: 'INVALID_CREDENTIALS', locked: true };
     }
 
-    if (!verifyPassword(data?.password, user.password_salt, user.password_hash)) {
+    if (!passwordOk) {
       const attempts = Number(user.failed_login_attempts || 0) + 1;
       const lockedUntil = attempts >= LOCK_THRESHOLD ? new Date(now + LOCK_SECONDS * 1000).toISOString() : null;
       db.prepare(`UPDATE users SET failed_login_attempts = ?, locked_until = ?, updated_at = ?
@@ -131,20 +142,26 @@ export function login(db, data) {
         lockedUntil ? 'ACCOUNT_LOCKED' : 'INVALID_CREDENTIALS',
         lockedUntil ? 'تم قفل الحساب مؤقتاً بعد محاولات دخول فاشلة' : 'فشلت محاولة تسجيل الدخول',
         { username });
-      if (lockedUntil) {
-        return { failure: 'ACCOUNT_LOCKED' };
-      }
-      return { failure: 'INVALID_CREDENTIALS' };
+      return { failure: 'INVALID_CREDENTIALS', locked: Boolean(lockedUntil) };
     }
 
-    db.prepare(`UPDATE users SET failed_login_attempts = 0, locked_until = NULL,
-      last_login_at = ?, updated_at = ? WHERE id = ?`).run(nowIso(), nowIso(), user.id);
+    const loginAt = nowIso();
+    const rehash = passwordNeedsRehash(user.password_version);
+    if (rehash) {
+      const credentials = hashPassword(data?.password);
+      db.prepare(`UPDATE users SET password_hash = ?, password_salt = ?, password_version = ?,
+        failed_login_attempts = 0, locked_until = NULL, last_login_at = ?, updated_at = ?
+        WHERE id = ?`).run(
+        credentials.password_hash, credentials.password_salt, credentials.password_version,
+        loginAt, loginAt, user.id,
+      );
+    } else {
+      db.prepare(`UPDATE users SET failed_login_attempts = 0, locked_until = NULL,
+        last_login_at = ?, updated_at = ? WHERE id = ?`).run(loginAt, loginAt, user.id);
+    }
     audit(db, user.id, 'login_succeeded', true, 'ok', 'تم تسجيل الدخول بنجاح', { username, role: user.role });
-    return publicAuthResult(db, { ...user, last_login_at: nowIso() }, now);
+    return publicAuthResult(db, { ...user, last_login_at: loginAt }, now);
   });
-  if (result.failure === 'ACCOUNT_LOCKED') {
-    throw new AppError('INVALID_CREDENTIALS', 'اسم المستخدم أو كلمة المرور غير صحيحة؛ يرجى المحاولة لاحقاً');
-  }
   if (result.failure) throw genericError();
   return result;
 }
@@ -282,7 +299,7 @@ export function updateUser(db, data, actorId = null) {
 export function changePassword(db, userId, data) {
   const id = Number(userId);
   const row = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
-  if (!row || !verifyPassword(data?.current_password, row.password_salt, row.password_hash)) {
+  if (!row || !verifyPassword(data?.current_password, row.password_salt, row.password_hash, row.password_version)) {
     throw new AppError('CURRENT_PASSWORD_INVALID', 'كلمة المرور الحالية غير صحيحة');
   }
   const credentials = hashPassword(data?.new_password);
